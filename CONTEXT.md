@@ -37,5 +37,5 @@ Creating a target entry that points at a source skill so an agent can discover a
 _Avoid_: Copy, duplicate, vendor, install
 
 **UI-first CLI**:
-A command-line interface whose default entrypoint opens an interactive registration flow while still keeping non-interactive commands available for automation and fallback use.
+A command-line interface whose default entrypoint opens an interactive command menu, with skill registration available through `add`, while still keeping non-interactive commands available for automation and fallback use.
 _Avoid_: UI-only CLI

@@ -21,14 +21,14 @@ const USAGE = `
 Usage: minung-skills <command> [options]
 
 Commands:
-  (no command)                       Open the interactive registration UI
+  (no command)                      Choose a command interactively
   available                         List skills available in the source repository
   list [--root] [--project] [--claude]
                                       List registered skills (default: both .agents scopes)
   add <name...> --root|--project [--claude]
                                       Register one or more skills as symlinks
-  add --root|--project [--claude]
-                                      Open the interactive UI with a preselected target
+  add [--root|--project] [--claude]
+                                      Open the interactive registration UI
   remove [--root|--project] [--claude]
                                       Remove registered skill symlinks via the interactive UI
   clean [--root|--project] [--claude] [--yes]
@@ -44,8 +44,16 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
 
   if (args.length === 0) {
-    await cmdInteractive();
-    return;
+    args.push(await select({
+      message: "Choose a command",
+      choices: [
+        { name: "add — Register skills as symlinks", value: "add" },
+        { name: "available — List available source skills", value: "available" },
+        { name: "list — List registered skills and their status", value: "list" },
+        { name: "remove — Remove registered skill symlinks", value: "remove" },
+        { name: "clean — Remove broken skill symlinks", value: "clean" },
+      ],
+    }));
   }
 
   if (args[0] === "--help" || args[0] === "-h") {

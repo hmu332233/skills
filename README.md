@@ -53,13 +53,21 @@ minung-skills
 
 ## Interactive UI
 
-기본 실행은 interactive registration UI를 엽니다.
+기본 실행은 하위 명령과 설명을 보여주는 선택 메뉴를 엽니다. 방향키로 고르고 Enter로 실행합니다.
 
 ```sh
 minung-skills
 ```
 
-흐름:
+선택 가능한 명령:
+
+- `add`: 스킬을 symlink로 등록
+- `available`: 등록 가능한 source skill 목록 조회
+- `list`: 등록된 스킬과 상태 조회
+- `remove`: 등록된 스킬 symlink 제거
+- `clean`: 깨진 스킬 symlink 정리
+
+`add` 선택 후 흐름 (`minung-skills add`로 바로 진입 가능):
 
 ```txt
 1. 등록 대상 선택

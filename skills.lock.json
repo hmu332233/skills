@@ -1,12 +1,9 @@
 {
   "agent-browser": {
-    "commit": "4720bc3dd73f2c8f7c84f415adfa560330b924c4"
+    "commit": "3f43a2affd9944298104b7bb39d5f241aef85e91"
   },
   "agent-desktop": {
-    "commit": "837673e3572f3cbae0ae1c7974d581a70e0d3a66"
-  },
-  "caveman-review": {
-    "commit": "8909f6af8806897cbb8330c11028eee168ad7cc7"
+    "commit": "ce2ddf07226346818de2a1c6bae9869cfad142df"
   },
   "diagram-design": {
     "commit": "09df49d8d1a1c7fb2efdfcdc7a2a0713534350a6"
@@ -15,7 +12,7 @@
     "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
   },
   "ego-browser": {
-    "commit": "ae18a6eeeacbe91be5c88bcbf151bf90b43620c3"
+    "commit": "56589ea8b98fd3b17a5d2316bfd8ff7b803d3293"
   },
   "grill-me": {
     "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
@@ -26,29 +23,23 @@
   "grilling": {
     "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
   },
-  "i-have-adhd": {
-    "commit": "6491d8eb74258be97b252357730507ee40107b76"
-  },
   "last30days": {
     "commit": "433ac8d2edf84c754583064a7a4028738a8f6f0c"
   },
   "ponytail": {
-    "commit": "df9e89941d50419fd5bcf1de41e28097f1db49b2"
+    "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10"
   },
   "ponytail-audit": {
-    "commit": "bd6176a9b33ab72594ff82e6f34f17b085f25565"
+    "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10"
   },
   "ponytail-review": {
-    "commit": "bd6176a9b33ab72594ff82e6f34f17b085f25565"
-  },
-  "setup-matt-pocock-skills": {
-    "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
+    "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10"
   },
   "show-me": {
     "commit": "4e884ee5f190e22c7b1173d931bae121c2dc1d92"
   },
   "stack-diagram": {
-    "commit": "75dbd3e3c6fe28844322e6064d3a947b870a6c61"
+    "commit": "1b375941783ff0b1503b91afa079cdf59a966523"
   },
   "to-spec": {
     "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"

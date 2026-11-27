@@ -425,6 +425,19 @@ export function applyUpdates(root: string, updates: PendingUpdate[]): ApplyResul
   return result;
 }
 
+/** Drop an external or custom skill: manifest, lock, overlay and stable path. */
+export function removeSkill(root: string, name: string): void {
+  const manifest = readManifest(root);
+  if (!manifest.skills[name]) throw new Error(`Not in skills.json: ${name}`);
+  delete manifest.skills[name];
+  const lock = readLock(root);
+  delete lock[name];
+  writeManifest(root, manifest);
+  writeLock(root, lock);
+  rmSync(overlayDir(root, name), { recursive: true, force: true });
+  materialize(root);
+}
+
 /**
  * Make `name` custom by copying each upstream file (or an empty file, for one
  * upstream lacks) into its overlay. Files already in the overlay are kept.

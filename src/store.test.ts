@@ -21,6 +21,7 @@ import {
   overlayDiffPairs,
   readLock,
   readManifest,
+  removeSkill,
   skillDir,
   snapshotDir,
   sync,
@@ -264,6 +265,20 @@ test("an update that does not touch overlay files leaves them alone", async () =
     applyUpdates(root, check.pending);
     assert.equal(built(root), "mine\n");
     assert.ok(existsSync(join(skillDir(root, "foo"), "extra.md")));
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("removeSkill drops the manifest entry, lock, overlay and stable path", async () => {
+  const { base, root } = await customFixture("v1");
+  try {
+    removeSkill(root, "foo");
+    assert.deepEqual(readManifest(root), { skills: {} });
+    assert.deepEqual(readLock(root), {});
+    assert.ok(!existsSync(overlayDir(root, "foo")));
+    assert.ok(!existsSync(skillDir(root, "foo")));
+    assert.throws(() => removeSkill(root, "foo"), /Not in skills.json: foo/);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

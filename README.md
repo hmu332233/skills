@@ -32,6 +32,8 @@ skills/
 
 직접 만든 스킬은 `minung-skills new <name>`으로 `skills/local/<name>/SKILL.md`를 만들어 시작합니다.
 
+스킬을 지우려면 `minung-skills remove <name>`을 씁니다. external/custom은 `skills.json`, lock, `skills/custom/<name>`, `.store/skills/<name>`을, local은 `skills/local/<name>`을 지웁니다. 지우기 전에 이 스킬을 가리키는 global(`~/.agents/skills`, `~/.claude/skills`)과 현재 디렉토리 project 링크를 보여 주고 확인(기본 No)을 받은 뒤 함께 지웁니다. `--yes`는 확인을 건너뜁니다. private 스킬은 git에 없어 되돌릴 수 없으므로 지원하지 않습니다. 커스텀만 되돌리려면 `skills/custom/<name>`을 지우고 `sync`를 실행합니다.
+
 ## External Skills
 
 외부 스킬은 레포에 파일을 복사하지 않습니다. `skills.json`에 출처를, `skills.lock.json`에 commit을 기록하고, 파일은 gitignore된 `.store/src/<source>/<commit>/<name>`에 받아 둡니다. 링크는 commit이 바뀌어도 유지되는 `.store/skills/<name>`을 가리킵니다. 받아 오기는 [`skills`](https://github.com/vercel-labs/skills) 패키지의 programmatic API를 씁니다.

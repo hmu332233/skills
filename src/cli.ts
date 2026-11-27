@@ -14,6 +14,8 @@ import {
   REPO_ROOT,
   SOURCE_CATEGORIES,
   SOURCE_SKILLS_ROOT,
+  sourceSkillOrThrow,
+  inspectRegisteredSkill,
   type TargetKind,
   type Scope,
   type SourceCategory,
@@ -26,10 +28,11 @@ import {
   customize,
   overlayDiffPairs,
   sync,
+  removeSkill,
 } from "./store.js";
 import { spawnSync } from "node:child_process";
 import { join, relative } from "node:path";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 const USAGE = `
 Usage: minung-skills <command> [options]
@@ -43,6 +46,7 @@ Commands:
   customize <name> [file...]        Copy upstream files (default SKILL.md) into skills/custom/<name> to edit
   diff <name>                       Show how a custom skill differs from its upstream
   new <name>                        Create skills/local/<name>/SKILL.md
+  remove <name> [--yes]             Delete a skill and every global/project link to it
   available                         List skills available in the source repository
   list [--root] [--project] [--claude]
                                       List registered skills (default: both .agents scopes)
@@ -74,6 +78,7 @@ async function main(): Promise<void> {
         { name: "customize — Override files of an external skill", value: "customize" },
         { name: "diff — Show a custom skill's changes against upstream", value: "diff" },
         { name: "new — Create a local skill", value: "new" },
+        { name: "remove — Delete a skill and its links", value: "remove" },
         { name: "link — Register skills as symlinks", value: "link" },
         { name: "available — List available source skills", value: "available" },
         { name: "list — List registered skills and their status", value: "list" },
@@ -114,6 +119,9 @@ async function main(): Promise<void> {
       break;
     case "new":
       cmdNew(rest);
+      break;
+    case "remove":
+      await cmdRemoveSkill(rest);
       break;
     case "link":
       await cmdLink(rest);
@@ -293,6 +301,59 @@ async function cmdDiff(args: string[]): Promise<void> {
     process.exit(1);
   }
   for (const [from, to] of overlayDiffPairs(REPO_ROOT, args[0])) gitDiff(from, to);
+}
+
+async function cmdRemoveSkill(args: string[]): Promise<void> {
+  const usage = "Usage: minung-skills remove <name> [--yes]";
+  let values: { yes?: boolean };
+  let positionals: string[];
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      options: { yes: { type: "boolean", default: false } },
+      strict: true,
+      allowPositionals: true,
+    }));
+  } catch (err: unknown) {
+    console.error(`Error: ${(err as Error).message}\n\n${usage}`);
+    process.exit(1);
+  }
+  if (positionals.length !== 1) {
+    console.error(usage);
+    process.exit(1);
+  }
+
+  const skill = sourceSkillOrThrow(positionals[0]);
+  if (skill.category === "private") {
+    console.error(
+      `Error: ${skill.name} is private and not in git, so removing it cannot be undone. Delete skills/private/${skill.name} yourself.`
+    );
+    process.exit(1);
+  }
+
+  const links = (["root", "project"] as const)
+    .flatMap((scope) => (["agents", "claude"] as const).map((target) => ({ scope, target })))
+    .map((destination) => ({ destination, dir: targetDir(destination) }))
+    .filter(({ dir }) => inspectRegisteredSkill(dir, skill.name).status === "registered");
+  const what =
+    skill.category === "local"
+      ? `skills/local/${skill.name}`
+      : `${skill.category} skill in skills.json${skill.category === "custom" ? ` and skills/custom/${skill.name}` : ""}`;
+
+  console.log(`Remove ${skill.name}:`);
+  console.log(`  ${what}`);
+  for (const { destination } of links) {
+    console.log(`  link ${destinationLabel(destination)}/${skill.name}`);
+  }
+  if (!values.yes && !(await confirm({ message: "Remove?", default: false }))) {
+    console.log("Cancelled.");
+    return;
+  }
+
+  for (const { dir } of links) removeRegisteredSkillLinks(dir, [skill.name]);
+  if (skill.category === "local") rmSync(skill.path, { recursive: true });
+  else removeSkill(REPO_ROOT, skill.name);
+  console.log(`✓ Removed ${skill.name} (${links.length} link(s))`);
 }
 
 function cmdNew(args: string[]): void {

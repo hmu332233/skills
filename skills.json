@@ -6,7 +6,8 @@
     },
     "agent-desktop": {
       "source": "vercel-labs/agent-desktop",
-      "path": "skills/agent-desktop"
+      "path": "skills/agent-desktop",
+      "manual": true
     },
     "diagram-design": {
       "source": "cathrynlavery/diagram-design",
@@ -18,7 +19,8 @@
     },
     "ego-browser": {
       "source": "citrolabs/ego-lite",
-      "path": "skills/ego-browser"
+      "path": "skills/ego-browser",
+      "manual": true
     },
     "grill-me": {
       "source": "mattpocock/skills",
@@ -54,7 +56,8 @@
     },
     "stack-diagram": {
       "source": "caru-ini/stack-diagram",
-      "path": "skills/stack-diagram"
+      "path": "skills/stack-diagram",
+      "manual": true
     },
     "to-spec": {
       "source": "mattpocock/skills",
@@ -63,6 +66,16 @@
     "to-tickets": {
       "source": "mattpocock/skills",
       "path": "skills/engineering/to-tickets"
+    },
+    "writing-for-agents": {
+      "source": "mattpocock/skills",
+      "path": "skills/productivity/writing-for-agents",
+      "manual": true
+    },
+    "writing-plans": {
+      "source": "obra/superpowers",
+      "path": "skills/writing-plans",
+      "manual": true
     }
   }
 }

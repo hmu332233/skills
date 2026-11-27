@@ -46,5 +46,11 @@
   },
   "to-tickets": {
     "commit": "6612a340526f47f4689313723541bd2959af975f"
+  },
+  "writing-for-agents": {
+    "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18"
+  },
+  "writing-plans": {
+    "commit": "22f0b463e7a5e579904dd6211a520321035526f7"
   }
 }

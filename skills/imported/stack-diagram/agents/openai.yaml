@@ -1,0 +1,5 @@
+interface:
+  display_name: "stack-diagram"
+  short_description: "Draw tech stack architecture diagrams"
+policy:
+  allow_implicit_invocation: false

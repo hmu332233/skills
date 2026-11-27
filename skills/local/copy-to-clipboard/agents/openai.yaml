@@ -1,0 +1,5 @@
+interface:
+  display_name: "copy-to-clipboard"
+  short_description: "Copy requested content to the clipboard"
+policy:
+  allow_implicit_invocation: false

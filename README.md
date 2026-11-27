@@ -22,6 +22,7 @@ skills/
 
 - `skills/local`: 직접 만들어서 관리하는 스킬
 - `skills/imported`: 외부에서 가져온 스킬
+- `skills/private`: git에 올리지 않는 스킬 (gitignore)
 - `skills/deprecated`: 보관용 스킬. CLI discovery와 등록 UI에서 제외됩니다.
 
 `skills/imported/<skill>/provenance.json`은 imported skill의 canonical provenance입니다.

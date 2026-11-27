@@ -92,7 +92,7 @@ function cmdAvailable(): void {
     return;
   }
 
-  for (const category of ["local", "imported", "taste"] satisfies SourceCategory[]) {
+  for (const category of ["local", "imported", "taste", "private"] satisfies SourceCategory[]) {
     const categorySkills = skills.filter((skill) => skill.category === category);
     if (categorySkills.length === 0) continue;
     console.log(`[${category}]`);
@@ -357,6 +357,8 @@ function categoryLabel(category: SourceCategory): string {
       return "Imported";
     case "taste":
       return "Taste";
+    case "private":
+      return "Private";
   }
 }
 
@@ -386,7 +388,7 @@ function groupedSkillChoices(skills: SourceSkill[], destination: Destination) {
       }
   )[] = [];
 
-  for (const category of ["local", "imported", "taste"] satisfies SourceCategory[]) {
+  for (const category of ["local", "imported", "taste", "private"] satisfies SourceCategory[]) {
     const categorySkills = skills.filter((skill) => skill.category === category);
     if (categorySkills.length === 0) continue;
 
@@ -427,7 +429,7 @@ function printBlockedSkillSummary(
   console.log(`No selectable skills for ${destinationLabel(destination)}.`);
   console.log("Existing target entries block every source skill:");
 
-  for (const category of ["local", "imported", "taste"] satisfies SourceCategory[]) {
+  for (const category of ["local", "imported", "taste", "private"] satisfies SourceCategory[]) {
     const categorySkills = skills.filter((skill) => skill.category === category);
     const blocked = categorySkills
       .map((skill) => ({
@@ -468,7 +470,7 @@ function registeredSkillsForDestination(destination: Destination) {
 function groupedRegisteredSkillChoices(skills: SourceSkill[]) {
   const choices: (Separator | { name: string; value: string })[] = [];
 
-  for (const category of ["local", "imported", "taste"] satisfies SourceCategory[]) {
+  for (const category of ["local", "imported", "taste", "private"] satisfies SourceCategory[]) {
     const categorySkills = skills.filter((skill) => skill.category === category);
     if (categorySkills.length === 0) continue;
 

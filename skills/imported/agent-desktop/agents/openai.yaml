@@ -1,0 +1,5 @@
+interface:
+  display_name: "agent-desktop"
+  short_description: "Operate desktop apps via accessibility trees"
+policy:
+  allow_implicit_invocation: false

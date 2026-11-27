@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -21,6 +22,8 @@ export type ExternalSkill = {
   path: string;
   /** Branch or tag to follow. Default branch when absent. */
   ref?: string;
+  /** Only the user invokes it: no model or implicit invocation. */
+  manual?: boolean;
 };
 
 export type Manifest = { skills: Record<string, ExternalSkill> };
@@ -213,10 +216,51 @@ export async function sync(root: string): Promise<SyncResult> {
   return result;
 }
 
+const MANUAL_FLAG = "disable-model-invocation: true";
+
 /**
- * Rebuild `.store/skills/<name>` for every manifest skill: a symlink to the
- * locked snapshot, or for a custom skill a copy of it with each overlay file
- * replaced by a symlink into `skills/custom/<name>`, so overlay edits are live.
+ * Turn off model invocation in a built skill: the SKILL.md frontmatter flag
+ * and the Codex `agents/openai.yaml` policy. Overlay files (symlinks) are the
+ * user's to edit and are left alone.
+ */
+function applyManual(dir: string, name: string): void {
+  const skillMd = join(dir, "SKILL.md");
+  if (!lstatSync(skillMd).isSymbolicLink()) {
+    const text = readFileSync(skillMd, "utf8");
+    const end = text.startsWith("---\n") ? text.indexOf("\n---", 3) : -1;
+    if (end === -1) throw new Error(`${name}: SKILL.md has no frontmatter`);
+    const front = text.slice(0, end + 1);
+    const next = /^disable-model-invocation:.*$/m.test(front)
+      ? front.replace(/^disable-model-invocation:.*$/m, MANUAL_FLAG)
+      : `${front}${MANUAL_FLAG}\n`;
+    writeFileSync(skillMd, next + text.slice(end + 1));
+  }
+
+  const yaml = join(dir, "agents/openai.yaml");
+  if (!existsSync(yaml)) {
+    mkdirSync(dirname(yaml), { recursive: true });
+    writeFileSync(
+      yaml,
+      `interface:\n  display_name: "${name}"\npolicy:\n  allow_implicit_invocation: false\n`
+    );
+  } else if (!lstatSync(yaml).isSymbolicLink()) {
+    const text = readFileSync(yaml, "utf8");
+    writeFileSync(
+      yaml,
+      /^\s*allow_implicit_invocation:.*$/m.test(text)
+        ? text.replace(/^(\s*)allow_implicit_invocation:.*$/m, "$1allow_implicit_invocation: false")
+        : /^policy:\s*$/m.test(text)
+          ? text.replace(/^policy:\s*$/m, "policy:\n  allow_implicit_invocation: false")
+          : `${text.replace(/\n?$/, "\n")}policy:\n  allow_implicit_invocation: false\n`
+    );
+  }
+}
+
+/**
+ * Rebuild `.store/skills/<name>` for every manifest skill. A plain external
+ * skill is a symlink to its locked snapshot. Otherwise it is a copy of the
+ * snapshot with each overlay file replaced by a symlink into
+ * `skills/custom/<name>` (so overlay edits are live), then `applyManual`.
  */
 export function materialize(root: string): void {
   const { skills } = readManifest(root);
@@ -235,13 +279,14 @@ export function materialize(root: string): void {
 
     const staging = tempDir(root, `build-${name}`);
     const built = join(staging, name);
-    if (isCustom(root, name)) {
+    if (isCustom(root, name) || skill.manual) {
       cpSync(snapshot, built, { recursive: true });
-      for (const file of listFiles(overlayDir(root, name))) {
+      for (const file of isCustom(root, name) ? listFiles(overlayDir(root, name)) : []) {
         rmSync(join(built, file), { force: true });
         mkdirSync(dirname(join(built, file)), { recursive: true });
         symlinkSync(join(overlayDir(root, name), file), join(built, file));
       }
+      if (skill.manual) applyManual(built, name);
     } else {
       symlinkSync(snapshot, built, "dir");
     }
@@ -499,6 +544,8 @@ export async function add(
   input: string,
   options: {
     ref?: string;
+    /** Mark added skills manual: no model or implicit invocation. */
+    manual?: boolean;
     choose: (candidates: Candidate[]) => Promise<string[]> | string[];
   }
 ): Promise<{ added: string[]; existing: string[] }> {
@@ -523,6 +570,7 @@ export async function add(
         source: manifestSource(source),
         path: candidate.path,
         ...(options.ref ? { ref: options.ref } : {}),
+        ...(options.manual ? { manual: true } : {}),
       };
       const current = manifest.skills[name];
       if (current) {

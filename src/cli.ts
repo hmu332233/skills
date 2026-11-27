@@ -39,8 +39,9 @@ Usage: minung-skills <command> [options]
 
 Commands:
   (no command)                      Choose a command interactively
-  add <source> [--skill <name>...] [--ref <ref>]
-                                      Add external skills (owner/repo or git URL) to skills.json
+  add <source> [--skill <name>...] [--ref <ref>] [--manual]
+                                      Add external skills (owner/repo or git URL) to skills.json.
+                                      --manual: only the user can invoke them
   sync                              Fetch every skill in skills.json at its locked commit
   update [name...] [--check|--yes]  Show the diff to each skill's latest commit and choose which to apply
   customize <name> [file...]        Copy upstream files (default SKILL.md) into skills/custom/<name> to edit
@@ -139,8 +140,8 @@ async function main(): Promise<void> {
 }
 
 async function cmdAddExternal(args: string[]): Promise<void> {
-  const usage = "Usage: minung-skills add <source> [--skill <name>...] [--ref <ref>]";
-  let values: { skill?: string[]; ref?: string };
+  const usage = "Usage: minung-skills add <source> [--skill <name>...] [--ref <ref>] [--manual]";
+  let values: { skill?: string[]; ref?: string; manual?: boolean };
   let positionals: string[];
   try {
     ({ values, positionals } = parseArgs({
@@ -148,6 +149,7 @@ async function cmdAddExternal(args: string[]): Promise<void> {
       options: {
         skill: { type: "string", multiple: true },
         ref: { type: "string" },
+        manual: { type: "boolean", default: false },
       },
       strict: true,
       allowPositionals: true,
@@ -164,6 +166,7 @@ async function cmdAddExternal(args: string[]): Promise<void> {
   console.log(`Fetching ${positionals[0]}...`);
   const { added, existing } = await add(REPO_ROOT, positionals[0], {
     ref: values.ref,
+    manual: values.manual,
     choose: (candidates) =>
       values.skill ??
       (candidates.length === 1

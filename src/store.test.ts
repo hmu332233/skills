@@ -283,3 +283,55 @@ test("removeSkill drops the manifest entry, lock, overlay and stable path", asyn
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("manual skills get the invocation flag and openai.yaml policy on top of upstream", async () => {
+  const { base, upstream, root, url } = fixture();
+  try {
+    commitSkill(upstream, "v1");
+    await add(root, url, { manual: true, choose: () => ["foo"] });
+    assert.deepEqual(readManifest(root).skills.foo, { source: url, path: "skills/foo", manual: true });
+    assert.match(built(root), /^---\nname: foo\ndescription: test skill\ndisable-model-invocation: true\n---\nv1/);
+    const yaml = join(skillDir(root, "foo"), "agents/openai.yaml");
+    assert.equal(
+      readFileSync(yaml, "utf8"),
+      'interface:\n  display_name: "foo"\npolicy:\n  allow_implicit_invocation: false\n'
+    );
+
+    mkdirSync(join(upstream, "skills/foo/agents"), { recursive: true });
+    writeFileSync(join(upstream, "skills/foo/agents/openai.yaml"), 'interface:\n  display_name: "Foo"\n');
+    commitSkill(upstream, "v2");
+    applyUpdates(root, (await checkUpdates(root)).pending);
+    assert.equal(
+      readFileSync(yaml, "utf8"),
+      'interface:\n  display_name: "Foo"\npolicy:\n  allow_implicit_invocation: false\n'
+    );
+    assert.equal(built(root).match(/disable-model-invocation/g)?.length, 1);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("skills are added as a plain link to upstream by default", async () => {
+  const { base, upstream, root, url } = fixture();
+  try {
+    commitSkill(upstream, "v1");
+    await add(root, url, { choose: () => ["foo"] });
+    assert.deepEqual(readManifest(root).skills.foo, { source: url, path: "skills/foo" });
+    assert.ok(lstatSync(skillDir(root, "foo")).isSymbolicLink());
+    assert.doesNotMatch(built(root), /disable-model-invocation/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("manual leaves overlay files to the user", async () => {
+  const { base, root } = await customFixture("v1");
+  try {
+    writeFileSync(overlay(root), "mine\n");
+    customize(root, "foo", []);
+    assert.equal(built(root), "mine\n");
+    assert.ok(lstatSync(join(skillDir(root, "foo"), "SKILL.md")).isSymbolicLink());
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});

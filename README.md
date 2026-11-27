@@ -51,6 +51,8 @@ minung-skills update --yes                          # 묻지 않고 전부 반�
 
 `update`는 각 스킬의 ref 최신 commit을 `.store`에 받은 뒤 이전 commit과의 내용 diff를 출력합니다. 그다음 checkbox(기본 전부 체크)에서 고른 스킬만 `skills.lock.json`을 갱신합니다. 스킬은 에이전트가 따르는 지시문이므로 반영 전에 diff를 읽는 것을 기본 흐름으로 둡니다. 받아 오기에 실패한 스킬은 lock을 그대로 둡니다. 이전 snapshot이 `.store`에 없으면 diff 대신 안내를 출력하므로, 새 PC에서는 `sync` 후 `update`를 실행합니다.
 
+`add --manual`로 추가하거나 `skills.json`에 `"manual": true`를 적은 스킬은 사용자만 호출할 수 있습니다. manual 스킬은 `.store/skills/<name>`을 만들 때 upstream 파일 위에 SKILL.md frontmatter의 `disable-model-invocation: true`와 `agents/openai.yaml`의 `policy.allow_implicit_invocation: false`를 자동으로 넣습니다(파일이 없으면 생성). 파일을 복사해 두지 않으므로 update 때 충돌이 나지 않습니다. manual을 끄려면 `skills.json`에서 `manual`을 지우고 `sync`합니다. custom 스킬이 overlay로 가진 파일에는 넣지 않으므로 그 파일에 직접 적습니다.
+
 `sync`는 여러 번 실행해도 결과가 같습니다. lock 항목이 없는 스킬(`skills.json`을 직접 편집한 경우)은 현재 commit으로 받아 lock에 기록합니다. 받아 온 외부 스킬은 `available`, `link`에서 `External` 그룹으로 보입니다.
 
 ### Custom Skills

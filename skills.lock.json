@@ -1,0 +1,59 @@
+{
+  "agent-browser": {
+    "commit": "4720bc3dd73f2c8f7c84f415adfa560330b924c4"
+  },
+  "agent-desktop": {
+    "commit": "837673e3572f3cbae0ae1c7974d581a70e0d3a66"
+  },
+  "caveman-review": {
+    "commit": "8909f6af8806897cbb8330c11028eee168ad7cc7"
+  },
+  "diagram-design": {
+    "commit": "09df49d8d1a1c7fb2efdfcdc7a2a0713534350a6"
+  },
+  "domain-modeling": {
+    "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
+  },
+  "ego-browser": {
+    "commit": "ae18a6eeeacbe91be5c88bcbf151bf90b43620c3"
+  },
+  "grill-me": {
+    "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
+  },
+  "grill-with-docs": {
+    "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
+  },
+  "grilling": {
+    "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
+  },
+  "i-have-adhd": {
+    "commit": "6491d8eb74258be97b252357730507ee40107b76"
+  },
+  "last30days": {
+    "commit": "433ac8d2edf84c754583064a7a4028738a8f6f0c"
+  },
+  "ponytail": {
+    "commit": "df9e89941d50419fd5bcf1de41e28097f1db49b2"
+  },
+  "ponytail-audit": {
+    "commit": "bd6176a9b33ab72594ff82e6f34f17b085f25565"
+  },
+  "ponytail-review": {
+    "commit": "bd6176a9b33ab72594ff82e6f34f17b085f25565"
+  },
+  "setup-matt-pocock-skills": {
+    "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
+  },
+  "show-me": {
+    "commit": "4e884ee5f190e22c7b1173d931bae121c2dc1d92"
+  },
+  "stack-diagram": {
+    "commit": "75dbd3e3c6fe28844322e6064d3a947b870a6c61"
+  },
+  "to-spec": {
+    "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
+  },
+  "to-tickets": {
+    "commit": "6612a340526f47f4689313723541bd2959af975f"
+  }
+}

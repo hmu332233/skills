@@ -1,0 +1,80 @@
+{
+  "skills": {
+    "agent-browser": {
+      "source": "vercel-labs/agent-browser",
+      "path": "skills/agent-browser"
+    },
+    "agent-desktop": {
+      "source": "vercel-labs/agent-desktop",
+      "path": "skills/agent-desktop"
+    },
+    "caveman-review": {
+      "source": "juliusbrussee/caveman",
+      "path": "skills/caveman-review"
+    },
+    "diagram-design": {
+      "source": "cathrynlavery/diagram-design",
+      "path": "skills/diagram-design"
+    },
+    "domain-modeling": {
+      "source": "mattpocock/skills",
+      "path": "skills/engineering/domain-modeling"
+    },
+    "ego-browser": {
+      "source": "citrolabs/ego-lite",
+      "path": "skills/ego-browser"
+    },
+    "grill-me": {
+      "source": "mattpocock/skills",
+      "path": "skills/productivity/grill-me"
+    },
+    "grill-with-docs": {
+      "source": "mattpocock/skills",
+      "path": "skills/engineering/grill-with-docs"
+    },
+    "grilling": {
+      "source": "mattpocock/skills",
+      "path": "skills/productivity/grilling"
+    },
+    "i-have-adhd": {
+      "source": "ayghri/i-have-adhd",
+      "path": "skills/i-have-adhd"
+    },
+    "last30days": {
+      "source": "mvanhorn/last30days-skill",
+      "path": "skills/last30days"
+    },
+    "ponytail": {
+      "source": "DietrichGebert/ponytail",
+      "path": "skills/ponytail"
+    },
+    "ponytail-audit": {
+      "source": "DietrichGebert/ponytail",
+      "path": "skills/ponytail-audit"
+    },
+    "ponytail-review": {
+      "source": "DietrichGebert/ponytail",
+      "path": "skills/ponytail-review"
+    },
+    "setup-matt-pocock-skills": {
+      "source": "mattpocock/skills",
+      "path": "skills/engineering/setup-matt-pocock-skills"
+    },
+    "show-me": {
+      "source": "humanlayer/skills",
+      "path": "plugins/show-me/skills/show-me"
+    },
+    "stack-diagram": {
+      "source": "caru-ini/stack-diagram",
+      "path": "skills/stack-diagram"
+    },
+    "to-spec": {
+      "source": "mattpocock/skills",
+      "path": "skills/engineering/to-spec"
+    },
+    "to-tickets": {
+      "source": "mattpocock/skills",
+      "path": "skills/engineering/to-tickets"
+    }
+  }
+}

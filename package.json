@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "tsc && chmod +x dist/cli.js",
-    "test": "npm run build && node --test dist/core.test.js",
+    "test": "npm run build && node --test dist/*.test.js",
     "prepare": "npm run build"
   },
   "files": [
@@ -19,6 +19,7 @@
     "typescript": "^5.0.0"
   },
   "dependencies": {
-    "@inquirer/prompts": "^8.5.2"
+    "@inquirer/prompts": "^8.5.2",
+    "skills": "1.9.1"
   }
 }

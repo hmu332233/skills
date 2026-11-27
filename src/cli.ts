@@ -11,25 +11,46 @@ import {
   removeRegisteredSkillLinks,
   rootTargetDir,
   projectTargetDir,
+  REPO_ROOT,
+  SOURCE_CATEGORIES,
+  SOURCE_SKILLS_ROOT,
   type TargetKind,
   type Scope,
   type SourceCategory,
   type SourceSkill,
 } from "./core.js";
+import {
+  add,
+  applyUpdates,
+  checkUpdates,
+  customize,
+  overlayDiffPairs,
+  sync,
+} from "./store.js";
+import { spawnSync } from "node:child_process";
+import { join, relative } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
 
 const USAGE = `
 Usage: minung-skills <command> [options]
 
 Commands:
   (no command)                      Choose a command interactively
+  add <source> [--skill <name>...] [--ref <ref>]
+                                      Add external skills (owner/repo or git URL) to skills.json
+  sync                              Fetch every skill in skills.json at its locked commit
+  update [name...] [--check|--yes]  Show the diff to each skill's latest commit and choose which to apply
+  customize <name> [file...]        Copy upstream files (default SKILL.md) into skills/custom/<name> to edit
+  diff <name>                       Show how a custom skill differs from its upstream
+  new <name>                        Create skills/local/<name>/SKILL.md
   available                         List skills available in the source repository
   list [--root] [--project] [--claude]
                                       List registered skills (default: both .agents scopes)
-  add <name...> --root|--project [--claude]
+  link <name...> --root|--project [--claude]
                                       Register one or more skills as symlinks
-  add [--root|--project] [--claude]
+  link [--root|--project] [--claude]
                                       Open the interactive registration UI
-  remove [--root|--project] [--claude]
+  unlink [--root|--project] [--claude]
                                       Remove registered skill symlinks via the interactive UI
   clean [--root|--project] [--claude] [--yes]
                                       Remove broken skill symlinks (picks target via UI if no flag)
@@ -47,10 +68,16 @@ async function main(): Promise<void> {
     args.push(await select({
       message: "Choose a command",
       choices: [
-        { name: "add — Register skills as symlinks", value: "add" },
+        { name: "add — Add external skills to skills.json", value: "add" },
+        { name: "sync — Fetch skills.json skills at their locked commits", value: "sync" },
+        { name: "update — Update external skills to their latest commit", value: "update" },
+        { name: "customize — Override files of an external skill", value: "customize" },
+        { name: "diff — Show a custom skill's changes against upstream", value: "diff" },
+        { name: "new — Create a local skill", value: "new" },
+        { name: "link — Register skills as symlinks", value: "link" },
         { name: "available — List available source skills", value: "available" },
         { name: "list — List registered skills and their status", value: "list" },
-        { name: "remove — Remove registered skill symlinks", value: "remove" },
+        { name: "unlink — Remove registered skill symlinks", value: "unlink" },
         { name: "clean — Remove broken skill symlinks", value: "clean" },
       ],
     }));
@@ -71,10 +98,28 @@ async function main(): Promise<void> {
       cmdList(rest);
       break;
     case "add":
-      await cmdAdd(rest);
+      await cmdAddExternal(rest);
       break;
-    case "remove":
-      await cmdRemove(rest);
+    case "sync":
+      await cmdSync();
+      break;
+    case "update":
+      await cmdUpdate(rest);
+      break;
+    case "customize":
+      await cmdCustomize(rest);
+      break;
+    case "diff":
+      await cmdDiff(rest);
+      break;
+    case "new":
+      cmdNew(rest);
+      break;
+    case "link":
+      await cmdLink(rest);
+      break;
+    case "unlink":
+      await cmdUnlink(rest);
       break;
     case "clean":
       await cmdClean(rest);
@@ -85,6 +130,192 @@ async function main(): Promise<void> {
   }
 }
 
+async function cmdAddExternal(args: string[]): Promise<void> {
+  const usage = "Usage: minung-skills add <source> [--skill <name>...] [--ref <ref>]";
+  let values: { skill?: string[]; ref?: string };
+  let positionals: string[];
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      options: {
+        skill: { type: "string", multiple: true },
+        ref: { type: "string" },
+      },
+      strict: true,
+      allowPositionals: true,
+    }));
+  } catch (err: unknown) {
+    console.error(`Error: ${(err as Error).message}\n\n${usage}`);
+    process.exit(1);
+  }
+  if (positionals.length !== 1) {
+    console.error(usage);
+    process.exit(1);
+  }
+
+  console.log(`Fetching ${positionals[0]}...`);
+  const { added, existing } = await add(REPO_ROOT, positionals[0], {
+    ref: values.ref,
+    choose: (candidates) =>
+      values.skill ??
+      (candidates.length === 1
+        ? [candidates[0].name]
+        : checkbox({
+            message: "Select skills to add",
+            choices: candidates.map((c) => ({
+              name: `${c.name}  (${c.path})`,
+              value: c.name,
+            })),
+            required: true,
+            pageSize: 20,
+          })),
+  });
+
+  for (const name of added) console.log(`✓ Added ${name}`);
+  for (const name of existing) console.log(`= ${name} already in skills.json`);
+}
+
+async function cmdSync(): Promise<void> {
+  const { fetched, unchanged } = await sync(REPO_ROOT);
+  for (const name of fetched) console.log(`✓ Fetched ${name}`);
+  console.log(`${fetched.length} fetched, ${unchanged.length} up to date.`);
+}
+
+async function cmdUpdate(args: string[]): Promise<void> {
+  const usage = "Usage: minung-skills update [name...] [--check|--yes]";
+  let values: { check?: boolean; yes?: boolean };
+  let positionals: string[];
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      options: {
+        check: { type: "boolean", default: false },
+        yes: { type: "boolean", default: false },
+      },
+      strict: true,
+      allowPositionals: true,
+    }));
+  } catch (err: unknown) {
+    console.error(`Error: ${(err as Error).message}\n\n${usage}`);
+    process.exit(1);
+  }
+  if (values.check && values.yes) {
+    console.error("Error: specify either --check or --yes, not both.");
+    process.exit(1);
+  }
+
+  const short = (commit?: string) => commit?.slice(0, 7) ?? "(none)";
+  await sync(REPO_ROOT);
+  const { pending, current, failed } = await checkUpdates(
+    REPO_ROOT,
+    positionals.length > 0 ? positionals : undefined
+  );
+
+  for (const entry of pending) {
+    console.log(`\n━━ ${entry.name}  ${short(entry.from)} → ${short(entry.to)}`);
+    if (!entry.fromDir) {
+      console.log("(previous snapshot not in .store; run sync first to see the diff)");
+      continue;
+    }
+    if (entry.changes?.length === 0) {
+      console.log("(no file changes)");
+      continue;
+    }
+    gitDiff(relative(REPO_ROOT, entry.fromDir), relative(REPO_ROOT, entry.toDir));
+    if (entry.merges && entry.merges.length > 0) {
+      console.log(`(custom: applying merges upstream changes into ${entry.merges.join(", ")})`);
+    }
+  }
+  for (const entry of failed) console.error(`✗ ${entry.name}: ${entry.error}`);
+  console.log(
+    `\n${pending.length} with updates, ${current.length} up to date, ${failed.length} failed.`
+  );
+
+  if (pending.length > 0 && !values.check) {
+    const chosen = values.yes
+      ? pending.map((entry) => entry.name)
+      : await checkbox({
+          message: "Select updates to apply",
+          choices: pending.map((entry) => ({
+            name: `${entry.name}  ${short(entry.from)} → ${short(entry.to)}`,
+            value: entry.name,
+            checked: true,
+          })),
+        });
+    const selected = pending.filter((entry) => chosen.includes(entry.name));
+    const result = applyUpdates(REPO_ROOT, selected);
+    for (const entry of selected.filter((e) => result.applied.includes(e.name))) {
+      console.log(`✓ ${entry.name}  ${short(entry.from)} → ${short(entry.to)}`);
+    }
+    for (const { name, files } of result.conflicts) {
+      console.error(
+        `⚠ ${name}: merge conflicts in ${files
+          .map((f) => `skills/custom/${name}/${f}`)
+          .join(", ")}. Resolve the <<<<<<< markers there.`
+      );
+    }
+    for (const { name, files } of result.orphaned) {
+      console.log(`⚠ ${name}: upstream deleted ${files.join(", ")}; kept as custom files.`);
+    }
+    for (const { name, reason } of result.skipped) console.error(`✗ ${name}: ${reason}`);
+    if (selected.length === 0) console.log("No updates applied.");
+  }
+  if (failed.length > 0) process.exit(1);
+}
+
+function gitDiff(from: string, to: string): void {
+  spawnSync("git", ["--no-pager", "diff", "--no-index", "--color=auto", from, to], {
+    cwd: REPO_ROOT,
+    stdio: "inherit",
+  });
+}
+
+async function cmdCustomize(args: string[]): Promise<void> {
+  const [name, ...files] = args;
+  if (!name) {
+    console.error("Usage: minung-skills customize <name> [file...]");
+    process.exit(1);
+  }
+  const { copied, created, existing } = customize(
+    REPO_ROOT,
+    name,
+    files.length > 0 ? files : ["SKILL.md"]
+  );
+  for (const file of copied) console.log(`✓ Copied ${file} from upstream`);
+  for (const file of created) console.log(`✓ Created ${file} (not in upstream)`);
+  for (const file of existing) console.log(`= ${file} already customized`);
+  console.log(`Edit skills/custom/${name}/. Edits apply immediately; run sync after adding or removing files.`);
+}
+
+async function cmdDiff(args: string[]): Promise<void> {
+  if (args.length !== 1) {
+    console.error("Usage: minung-skills diff <name>");
+    process.exit(1);
+  }
+  for (const [from, to] of overlayDiffPairs(REPO_ROOT, args[0])) gitDiff(from, to);
+}
+
+function cmdNew(args: string[]): void {
+  const [name] = args;
+  if (args.length !== 1 || !/^[a-z0-9][a-z0-9._-]*$/.test(name)) {
+    console.error("Usage: minung-skills new <name>  (lowercase letters, digits, . _ -)");
+    process.exit(1);
+  }
+  const existing = listSourceSkillEntries().find((skill) => skill.name === name);
+  if (existing) {
+    console.error(`Error: "${name}" already exists as ${existing.category}/${name}`);
+    process.exit(1);
+  }
+  const dir = join(SOURCE_SKILLS_ROOT, "local", name);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "SKILL.md"),
+    `---\nname: ${name}\ndescription: TODO: what this skill does and when to use it.\n---\n\n# ${name}\n`,
+    { flag: "wx" }
+  );
+  console.log(`✓ Created skills/local/${name}/SKILL.md`);
+}
+
 function cmdAvailable(): void {
   const skills = listSourceSkillEntries();
   if (skills.length === 0) {
@@ -92,7 +323,7 @@ function cmdAvailable(): void {
     return;
   }
 
-  for (const category of ["local", "imported", "taste", "private"] satisfies SourceCategory[]) {
+  for (const category of SOURCE_CATEGORIES) {
     const categorySkills = skills.filter((skill) => skill.category === category);
     if (categorySkills.length === 0) continue;
     console.log(`[${category}]`);
@@ -172,8 +403,8 @@ function cmdList(args: string[]): void {
   }
 }
 
-async function cmdAdd(args: string[]): Promise<void> {
-  const usage = "Usage: minung-skills add <name...> --root|--project [--claude]";
+async function cmdLink(args: string[]): Promise<void> {
+  const usage = "Usage: minung-skills link <name...> --root|--project [--claude]";
   let values: { root?: boolean; project?: boolean; claude?: boolean };
   let positionals: string[];
   try {
@@ -289,8 +520,8 @@ async function cmdClean(args: string[]): Promise<void> {
   await cleanBrokenLinks(destination, { skipConfirmation: values.yes });
 }
 
-async function cmdRemove(args: string[]): Promise<void> {
-  const usage = "Usage: minung-skills remove [--root|--project] [--claude]";
+async function cmdUnlink(args: string[]): Promise<void> {
+  const usage = "Usage: minung-skills unlink [--root|--project] [--claude]";
   let values: { root?: boolean; project?: boolean; claude?: boolean };
 
   try {
@@ -351,12 +582,12 @@ function targetDir(destination: Destination): string {
 
 function categoryLabel(category: SourceCategory): string {
   switch (category) {
+    case "external":
+      return "External";
+    case "custom":
+      return "Custom";
     case "local":
       return "Local";
-    case "imported":
-      return "Imported";
-    case "taste":
-      return "Taste";
     case "private":
       return "Private";
   }
@@ -388,7 +619,7 @@ function groupedSkillChoices(skills: SourceSkill[], destination: Destination) {
       }
   )[] = [];
 
-  for (const category of ["local", "imported", "taste", "private"] satisfies SourceCategory[]) {
+  for (const category of SOURCE_CATEGORIES) {
     const categorySkills = skills.filter((skill) => skill.category === category);
     if (categorySkills.length === 0) continue;
 
@@ -429,7 +660,7 @@ function printBlockedSkillSummary(
   console.log(`No selectable skills for ${destinationLabel(destination)}.`);
   console.log("Existing target entries block every source skill:");
 
-  for (const category of ["local", "imported", "taste", "private"] satisfies SourceCategory[]) {
+  for (const category of SOURCE_CATEGORIES) {
     const categorySkills = skills.filter((skill) => skill.category === category);
     const blocked = categorySkills
       .map((skill) => ({
@@ -470,7 +701,7 @@ function registeredSkillsForDestination(destination: Destination) {
 function groupedRegisteredSkillChoices(skills: SourceSkill[]) {
   const choices: (Separator | { name: string; value: string })[] = [];
 
-  for (const category of ["local", "imported", "taste", "private"] satisfies SourceCategory[]) {
+  for (const category of SOURCE_CATEGORIES) {
     const categorySkills = skills.filter((skill) => skill.category === category);
     if (categorySkills.length === 0) continue;
 

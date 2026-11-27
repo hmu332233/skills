@@ -11,15 +11,21 @@ import {
 import { resolve, dirname, join, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
+import { syncedSkills } from "./store.js";
 
 // Resolve paths relative to the built file location (dist/core.js → ../skills)
 const DIST_DIR = dirname(fileURLToPath(import.meta.url));
-export const SOURCE_SKILLS_ROOT = resolve(DIST_DIR, "../skills");
+export const REPO_ROOT = resolve(DIST_DIR, "..");
+export const SOURCE_SKILLS_ROOT = join(REPO_ROOT, "skills");
 
 export type TargetKind = "agents" | "claude";
-export type SourceCategory = "local" | "imported" | "taste" | "private";
-
-const SOURCE_CATEGORIES: SourceCategory[] = ["local", "imported", "taste", "private"];
+export const SOURCE_CATEGORIES = [
+  "external",
+  "custom",
+  "local",
+  "private",
+] as const;
+export type SourceCategory = (typeof SOURCE_CATEGORIES)[number];
 
 export type SourceSkill = {
   name: string;
@@ -51,9 +57,15 @@ export function listSourceSkills(): string[] {
 }
 
 export function listSourceSkillEntries(): SourceSkill[] {
-  const skills: SourceSkill[] = [];
+  const skills: SourceSkill[] = syncedSkills(REPO_ROOT).map(({ name, path, custom }) => ({
+    name,
+    category: custom ? "custom" : "external",
+    path,
+    relativePath: path.slice(REPO_ROOT.length + 1),
+  }));
 
   for (const category of SOURCE_CATEGORIES) {
+    if (category === "external" || category === "custom") continue;
     const categoryRoot = join(SOURCE_SKILLS_ROOT, category);
     let entries;
     try {

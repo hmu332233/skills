@@ -17,8 +17,8 @@ import {
 } from "./core.js";
 
 function makeFixture(): { targetDir: string; cleanup: () => void } {
-  // ponytail: one known source skill is enough to exercise registered status.
-  const source = sourceSkillOrThrow("ponytail");
+  // One known local skill is enough to exercise registered status.
+  const source = sourceSkillOrThrow("herdr-cli");
   const base = mkdtempSync(join(tmpdir(), "skills-test-"));
   const targetDir = join(base, "target");
   const sourceDir = join(base, "source");
@@ -64,7 +64,7 @@ test("names omitted removes all broken links, leaves others intact", (t) => {
 
   assert.ok(!exists(targetDir, "broken-1"));
   assert.ok(!exists(targetDir, "broken-2"));
-  assert.ok(exists(targetDir, "ponytail"));
+  assert.ok(exists(targetDir, "herdr-cli"));
   assert.ok(exists(targetDir, "external"));
   assert.ok(exists(targetDir, "not-symlink"));
 });
@@ -85,14 +85,14 @@ test("non-broken name in names is never removed", (t) => {
   t.after(cleanup);
 
   const removed = removeBrokenSkillLinks(targetDir, [
-    "ponytail",
+    "herdr-cli",
     "external",
     "not-symlink",
     "broken-1",
   ]);
   assert.deepEqual(removed.map((r) => r.name), ["broken-1"]);
 
-  assert.ok(exists(targetDir, "ponytail"));
+  assert.ok(exists(targetDir, "herdr-cli"));
   assert.ok(exists(targetDir, "external"));
   assert.ok(exists(targetDir, "not-symlink"));
   assert.ok(!exists(targetDir, "broken-1"));
@@ -113,13 +113,13 @@ test("removes registered links and skips every protected status", (t) => {
   t.after(cleanup);
 
   const result = removeRegisteredSkillLinks(targetDir, [
-    "ponytail",
+    "herdr-cli",
     "broken-1",
     "external",
     "not-symlink",
   ]);
 
-  assert.deepEqual(result.removed.map((entry) => entry.name), ["ponytail"]);
+  assert.deepEqual(result.removed.map((entry) => entry.name), ["herdr-cli"]);
   assert.deepEqual(
     result.skipped.map((entry) => [entry.name, entry.status]),
     [
@@ -128,7 +128,7 @@ test("removes registered links and skips every protected status", (t) => {
       ["not-symlink", "not-symlink"],
     ]
   );
-  assert.ok(!exists(targetDir, "ponytail"));
+  assert.ok(!exists(targetDir, "herdr-cli"));
   assert.ok(exists(targetDir, "broken-1"));
   assert.ok(exists(targetDir, "external"));
   assert.ok(exists(targetDir, "not-symlink"));

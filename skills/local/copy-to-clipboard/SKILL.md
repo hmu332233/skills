@@ -6,21 +6,19 @@ disable-model-invocation: true
 
 # Copy to clipboard
 
-Put the content the user specifies into the clipboard as-is.
+Copy the target to the clipboard **verbatim**: byte for byte what the user would see, with no summary, reformatting, or added framing.
 
-## Steps
+1. **Pick the target.** Use what the user names; with nothing named, use your previous answer. Done when exactly one piece of content is selected. If two candidates fit equally, ask.
+2. **Copy it.**
+   - File: `pbcopy < <file>`
+   - Text: a heredoc with a quoted delimiter, so `$`, backticks, and quotes pass through untouched. Pick a delimiter that does not appear as a line in the content. The `printf '%s' "$(…)"` wrapper drops the trailing newline the heredoc adds, so the clipboard ends where the content ends.
 
-1. Decide what to copy. If the target is unclear, use the previous answer or the output the user points to. If it is still ambiguous, ask.
-2. Pass the content unmodified to the clipboard command via a heredoc. Quote the delimiter so quotes and `$` are not expanded.
+     ```sh
+     printf '%s' "$(cat <<'CLIPBOARD_EOF'
+     <content>
+     CLIPBOARD_EOF
+     )" | pbcopy
+     ```
 
-   ```sh
-   pbcopy <<'CLIPBOARD_EOF'
-   <content>
-   CLIPBOARD_EOF
-   ```
-
-   - macOS: `pbcopy`
-   - Linux: `wl-copy` or `xclip -selection clipboard`
-   - Windows/WSL: `clip.exe`
-3. For file contents, use `pbcopy < <file>`.
-4. Confirm in one line that it was copied. Do not print the copied content again.
+   Off macOS, use the platform's clipboard command in place of `pbcopy`.
+3. **Confirm** with one line naming what was copied (e.g. "Copied the previous answer, 42 lines.").

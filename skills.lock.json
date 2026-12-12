@@ -3,7 +3,34 @@
     "commit": "3f43a2affd9944298104b7bb39d5f241aef85e91"
   },
   "agent-desktop": {
-    "commit": "ce2ddf07226346818de2a1c6bae9869cfad142df"
+    "commit": "0cb38a8aa9f52837420cd891da51698d7fea81e4"
+  },
+  "architect": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "arena": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "automate-me": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "benchmark-checklist": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "blast-radius": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "bro": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "correct": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "create-formal-verification-skill": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "create-verification-skill": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
   },
   "diagram-design": {
     "commit": "09df49d8d1a1c7fb2efdfcdc7a2a0713534350a6"
@@ -14,6 +41,12 @@
   "ego-browser": {
     "commit": "56589ea8b98fd3b17a5d2316bfd8ff7b803d3293"
   },
+  "figure-it-out": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "gemini-frontend-design": {
+    "commit": "482f4ef68d6faf4daca4443aca7a63d073f8f21d"
+  },
   "grill-me": {
     "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
   },
@@ -23,29 +56,179 @@
   "grilling": {
     "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
   },
+  "how": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "in-your-own-words": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "interrogate": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "ketchup": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "ketchup-video": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
   "last30days": {
     "commit": "433ac8d2edf84c754583064a7a4028738a8f6f0c"
   },
+  "maintain-formal-verification-skill": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "maintain-verification-skill": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "make-bot-ui": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "no-comments": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "no-prose": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
   "ponytail": {
-    "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10"
+    "commit": "4b36f09c2754e7663f93afe1ee8b79b684e59356"
   },
   "ponytail-audit": {
-    "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10"
+    "commit": "4b36f09c2754e7663f93afe1ee8b79b684e59356"
   },
   "ponytail-review": {
-    "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10"
+    "commit": "4b36f09c2754e7663f93afe1ee8b79b684e59356"
+  },
+  "poteto-help": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "poteto-mode": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-attack-the-premise": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-boundary-discipline": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-build-the-lever": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-encode-lessons-in-structure": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-exhaust-the-design-space": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-experience-first": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-explain-the-number": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-fix-root-causes": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-foundational-thinking": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-guard-the-context-window": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-laziness-protocol": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-make-operations-idempotent": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-migrate-callers-then-delete-legacy-apis": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-minimize-reader-load": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-model-the-domain": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-never-block-on-the-human": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-outcome-oriented-execution": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-prove-it-works": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-redesign-from-first-principles": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-separate-before-serializing-shared-state": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-sequence-verifiable-units": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-subtract-before-you-add": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-test-behavior-not-implementation": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "principle-type-system-discipline": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "recall": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "reflect": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "reframe": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "setup-pstack": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "sharpen": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
   },
   "show-me": {
     "commit": "4e884ee5f190e22c7b1173d931bae121c2dc1d92"
   },
+  "show-me-your-work": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
   "stack-diagram": {
     "commit": "1b375941783ff0b1503b91afa079cdf59a966523"
+  },
+  "statechart": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "swarm": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "tdd": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "teach": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "technical-writing": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
   },
   "to-spec": {
     "commit": "697d4ce9742da558fd1ba6697c8e9775e2e302dd"
   },
   "to-tickets": {
     "commit": "6612a340526f47f4689313723541bd2959af975f"
+  },
+  "typescript-best-practices": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "unslop": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
+  },
+  "why": {
+    "commit": "0ee0b4e6e8f38209605c4c01c94259304b45fd5d"
   },
   "writing-for-agents": {
     "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18"

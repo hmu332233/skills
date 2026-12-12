@@ -9,6 +9,42 @@
       "path": "skills/agent-desktop",
       "manual": true
     },
+    "architect": {
+      "source": "backnotprop/pstack",
+      "path": "skills/architect"
+    },
+    "arena": {
+      "source": "backnotprop/pstack",
+      "path": "skills/arena"
+    },
+    "automate-me": {
+      "source": "backnotprop/pstack",
+      "path": "skills/automate-me"
+    },
+    "benchmark-checklist": {
+      "source": "backnotprop/pstack",
+      "path": "skills/benchmark-checklist"
+    },
+    "blast-radius": {
+      "source": "backnotprop/pstack",
+      "path": "skills/blast-radius"
+    },
+    "bro": {
+      "source": "backnotprop/pstack",
+      "path": "skills/bro"
+    },
+    "correct": {
+      "source": "backnotprop/pstack",
+      "path": "skills/correct"
+    },
+    "create-formal-verification-skill": {
+      "source": "backnotprop/pstack",
+      "path": "skills/create-formal-verification-skill"
+    },
+    "create-verification-skill": {
+      "source": "backnotprop/pstack",
+      "path": "skills/create-verification-skill"
+    },
     "diagram-design": {
       "source": "cathrynlavery/diagram-design",
       "path": "skills/diagram-design"
@@ -20,6 +56,15 @@
     "ego-browser": {
       "source": "citrolabs/ego-lite",
       "path": "skills/ego-browser",
+      "manual": true
+    },
+    "figure-it-out": {
+      "source": "backnotprop/pstack",
+      "path": "skills/figure-it-out"
+    },
+    "gemini-frontend-design": {
+      "source": "google-gemini/demolab",
+      "path": "skills/gemini-frontend-design",
       "manual": true
     },
     "grill-me": {
@@ -34,30 +79,221 @@
       "source": "mattpocock/skills",
       "path": "skills/productivity/grilling"
     },
+    "how": {
+      "source": "backnotprop/pstack",
+      "path": "skills/how"
+    },
+    "in-your-own-words": {
+      "source": "backnotprop/pstack",
+      "path": "skills/in-your-own-words"
+    },
+    "interrogate": {
+      "source": "backnotprop/pstack",
+      "path": "skills/interrogate"
+    },
+    "ketchup": {
+      "source": "backnotprop/pstack",
+      "path": "skills/ketchup"
+    },
+    "ketchup-video": {
+      "source": "backnotprop/pstack",
+      "path": "skills/ketchup-video"
+    },
     "last30days": {
       "source": "mvanhorn/last30days-skill",
       "path": "skills/last30days"
     },
+    "maintain-formal-verification-skill": {
+      "source": "backnotprop/pstack",
+      "path": "skills/maintain-formal-verification-skill"
+    },
+    "maintain-verification-skill": {
+      "source": "backnotprop/pstack",
+      "path": "skills/maintain-verification-skill"
+    },
+    "make-bot-ui": {
+      "source": "backnotprop/pstack",
+      "path": "skills/make-bot-ui"
+    },
+    "no-comments": {
+      "source": "backnotprop/pstack",
+      "path": "skills/no-comments"
+    },
+    "no-prose": {
+      "source": "backnotprop/pstack",
+      "path": "skills/no-prose"
+    },
     "ponytail": {
       "source": "DietrichGebert/ponytail",
-      "path": "skills/ponytail"
+      "path": "skills/ponytail",
+      "manual": true
     },
     "ponytail-audit": {
       "source": "DietrichGebert/ponytail",
-      "path": "skills/ponytail-audit"
+      "path": "skills/ponytail-audit",
+      "manual": true
     },
     "ponytail-review": {
       "source": "DietrichGebert/ponytail",
-      "path": "skills/ponytail-review"
+      "path": "skills/ponytail-review",
+      "manual": true
+    },
+    "poteto-help": {
+      "source": "backnotprop/pstack",
+      "path": "skills/poteto-help"
+    },
+    "poteto-mode": {
+      "source": "backnotprop/pstack",
+      "path": "skills/poteto-mode"
+    },
+    "principle-attack-the-premise": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-attack-the-premise"
+    },
+    "principle-boundary-discipline": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-boundary-discipline"
+    },
+    "principle-build-the-lever": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-build-the-lever"
+    },
+    "principle-encode-lessons-in-structure": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-encode-lessons-in-structure"
+    },
+    "principle-exhaust-the-design-space": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-exhaust-the-design-space"
+    },
+    "principle-experience-first": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-experience-first"
+    },
+    "principle-explain-the-number": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-explain-the-number"
+    },
+    "principle-fix-root-causes": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-fix-root-causes"
+    },
+    "principle-foundational-thinking": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-foundational-thinking"
+    },
+    "principle-guard-the-context-window": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-guard-the-context-window"
+    },
+    "principle-laziness-protocol": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-laziness-protocol"
+    },
+    "principle-make-operations-idempotent": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-make-operations-idempotent"
+    },
+    "principle-migrate-callers-then-delete-legacy-apis": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-migrate-callers-then-delete-legacy-apis"
+    },
+    "principle-minimize-reader-load": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-minimize-reader-load"
+    },
+    "principle-model-the-domain": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-model-the-domain"
+    },
+    "principle-never-block-on-the-human": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-never-block-on-the-human"
+    },
+    "principle-outcome-oriented-execution": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-outcome-oriented-execution"
+    },
+    "principle-prove-it-works": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-prove-it-works"
+    },
+    "principle-redesign-from-first-principles": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-redesign-from-first-principles"
+    },
+    "principle-separate-before-serializing-shared-state": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-separate-before-serializing-shared-state"
+    },
+    "principle-sequence-verifiable-units": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-sequence-verifiable-units"
+    },
+    "principle-subtract-before-you-add": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-subtract-before-you-add"
+    },
+    "principle-test-behavior-not-implementation": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-test-behavior-not-implementation"
+    },
+    "principle-type-system-discipline": {
+      "source": "backnotprop/pstack",
+      "path": "skills/principle-type-system-discipline"
+    },
+    "recall": {
+      "source": "backnotprop/pstack",
+      "path": "skills/recall"
+    },
+    "reflect": {
+      "source": "backnotprop/pstack",
+      "path": "skills/reflect"
+    },
+    "reframe": {
+      "source": "backnotprop/pstack",
+      "path": "skills/reframe"
+    },
+    "setup-pstack": {
+      "source": "backnotprop/pstack",
+      "path": "skills/setup-pstack"
+    },
+    "sharpen": {
+      "source": "backnotprop/pstack",
+      "path": "skills/sharpen"
     },
     "show-me": {
       "source": "humanlayer/skills",
       "path": "plugins/show-me/skills/show-me"
     },
+    "show-me-your-work": {
+      "source": "backnotprop/pstack",
+      "path": "skills/show-me-your-work"
+    },
     "stack-diagram": {
       "source": "caru-ini/stack-diagram",
       "path": "skills/stack-diagram",
       "manual": true
+    },
+    "statechart": {
+      "source": "backnotprop/pstack",
+      "path": "skills/statechart"
+    },
+    "swarm": {
+      "source": "backnotprop/pstack",
+      "path": "skills/swarm"
+    },
+    "tdd": {
+      "source": "backnotprop/pstack",
+      "path": "skills/tdd"
+    },
+    "teach": {
+      "source": "backnotprop/pstack",
+      "path": "skills/teach"
+    },
+    "technical-writing": {
+      "source": "backnotprop/pstack",
+      "path": "skills/technical-writing"
     },
     "to-spec": {
       "source": "mattpocock/skills",
@@ -66,6 +302,18 @@
     "to-tickets": {
       "source": "mattpocock/skills",
       "path": "skills/engineering/to-tickets"
+    },
+    "typescript-best-practices": {
+      "source": "backnotprop/pstack",
+      "path": "skills/typescript-best-practices"
+    },
+    "unslop": {
+      "source": "backnotprop/pstack",
+      "path": "skills/unslop"
+    },
+    "why": {
+      "source": "backnotprop/pstack",
+      "path": "skills/why"
     },
     "writing-for-agents": {
       "source": "mattpocock/skills",

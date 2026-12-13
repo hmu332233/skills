@@ -176,12 +176,44 @@ async function extract(
 }
 
 export type SyncResult = { fetched: string[]; unchanged: string[] };
+/** `source` is the one that just finished; absent on the first step, before any finish. */
+export type FetchStep = { done: number; total: number; source?: string };
+
+/**
+ * Run `fn` for every source group at once and return the results in group
+ * order. Every group finishes before the first error is thrown.
+ */
+async function eachSource<T>(
+  groups: Map<string, string[]>,
+  onFetch: ((step: FetchStep) => void) | undefined,
+  fn: (input: string, ref: string | undefined, names: string[]) => Promise<T>
+): Promise<T[]> {
+  const total = groups.size;
+  let done = 0;
+  if (total > 0) onFetch?.({ done, total });
+  const settled = await Promise.allSettled(
+    [...groups].map(async ([key, names]) => {
+      const [input, ref] = JSON.parse(key) as [string, string | null];
+      try {
+        return await fn(input, ref ?? undefined, names);
+      } finally {
+        onFetch?.({ done: ++done, total, source: input });
+      }
+    })
+  );
+  const failure = settled.find((s) => s.status === "rejected");
+  if (failure) throw failure.reason;
+  return settled.map((s) => (s as PromiseFulfilledResult<T>).value);
+}
 
 /**
  * Make `.store` hold a snapshot of every manifest skill at its locked commit.
  * Skills without a lock entry are resolved from their ref and get one.
  */
-export async function sync(root: string): Promise<SyncResult> {
+export async function sync(
+  root: string,
+  onFetch?: (step: FetchStep) => void
+): Promise<SyncResult> {
   const { skills } = readManifest(root);
   const lock = readLock(root);
   const result: SyncResult = { fetched: [], unchanged: [] };
@@ -197,15 +229,17 @@ export async function sync(root: string): Promise<SyncResult> {
     groups.set(key, [...(groups.get(key) ?? []), name]);
   }
 
-  for (const [key, names] of groups) {
-    const [input, ref] = JSON.parse(key) as [string, string | null];
-    await withSource(input, ref ?? undefined, async (source, commit) => {
-      for (const name of names) {
-        await extract(root, source, name, skills[name], commit);
-        lock[name] = { commit };
-        result.fetched.push(name);
-      }
-    });
+  const fetched = await eachSource(groups, onFetch, (input, ref, names) =>
+    withSource(input, ref, async (source, commit) => {
+      for (const name of names) await extract(root, source, name, skills[name], commit);
+      return { names, commit };
+    })
+  );
+  for (const { names, commit } of fetched) {
+    for (const name of names) {
+      lock[name] = { commit };
+      result.fetched.push(name);
+    }
   }
 
   for (const name of Object.keys(lock)) {
@@ -352,24 +386,27 @@ export type UpdateCheck = {
  * Fetch the latest commit of each skill's ref into `.store` without touching
  * the lock, so the caller can review the change before `applyUpdates`.
  */
-export async function checkUpdates(root: string, names?: string[]): Promise<UpdateCheck> {
+export async function checkUpdates(
+  root: string,
+  names?: string[],
+  onFetch?: (step: FetchStep) => void
+): Promise<UpdateCheck> {
   const { skills } = readManifest(root);
   const lock = readLock(root);
   const selected = names ?? Object.keys(skills);
   const unknown = selected.filter((name) => !(name in skills));
   if (unknown.length > 0) throw new Error(`Not in skills.json: ${unknown.join(", ")}`);
 
-  const result: UpdateCheck = { pending: [], current: [], failed: [] };
   const groups = new Map<string, string[]>();
   for (const name of selected) {
     const key = JSON.stringify([skills[name].source, skills[name].ref ?? null]);
     groups.set(key, [...(groups.get(key) ?? []), name]);
   }
 
-  for (const [key, group] of groups) {
-    const [input, ref] = JSON.parse(key) as [string, string | null];
+  const parts = await eachSource(groups, onFetch, async (input, ref, group) => {
+    const result: UpdateCheck = { pending: [], current: [], failed: [] };
     try {
-      await withSource(input, ref ?? undefined, async (source, to) => {
+      await withSource(input, ref, async (source, to) => {
         for (const name of group) {
           const from = lock[name]?.commit;
           if (from === to) {
@@ -402,9 +439,14 @@ export async function checkUpdates(root: string, names?: string[]): Promise<Upda
     } catch (err: unknown) {
       for (const name of group) result.failed.push({ name, error: (err as Error).message });
     }
-  }
+    return result;
+  });
 
-  return result;
+  return {
+    pending: parts.flatMap((part) => part.pending),
+    current: parts.flatMap((part) => part.current),
+    failed: parts.flatMap((part) => part.failed),
+  };
 }
 
 export type ApplyResult = {

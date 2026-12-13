@@ -44,12 +44,13 @@ minung-skills add mattpocock/skills --skill tdd     # 이름으로 바로 추가
 minung-skills add https://github.com/o/r/tree/main/skills/x
 minung-skills add owner/repo --ref v1.2             # 브랜치/태그 고정
 minung-skills sync                                  # 새 PC: lock된 commit으로 모두 받아 옴
-minung-skills update [name...]                      # 최신 commit과의 diff를 보고 반영할 스킬 선택
-minung-skills update --check                        # diff만 보고 끝냄
+minung-skills update [name...]                      # 업데이트 목록에서 diff를 골라 본 뒤 반영할 스킬 선택
+minung-skills update --check                        # 업데이트 목록에서 diff를 골라 보고 끝냄
+minung-skills update --check tdd                    # 지정한 스킬의 diff를 바로 출력
 minung-skills update --yes                          # 묻지 않고 전부 반영 (자동화용)
 ```
 
-`update`는 각 스킬의 ref 최신 commit을 `.store`에 받은 뒤 이전 commit과의 내용 diff를 출력합니다. 그다음 checkbox(기본 전부 체크)에서 고른 스킬만 `skills.lock.json`을 갱신합니다. 스킬은 에이전트가 따르는 지시문이므로 반영 전에 diff를 읽는 것을 기본 흐름으로 둡니다. 받아 오기에 실패한 스킬은 lock을 그대로 둡니다. 이전 snapshot이 `.store`에 없으면 diff 대신 안내를 출력하므로, 새 PC에서는 `sync` 후 `update`를 실행합니다.
+`update`는 각 스킬의 ref 최신 commit을 `.store`에 받은 뒤 업데이트 목록을 출력합니다. 터미널에서는 목록에서 스킬을 고르면 이전 commit과의 diff가 git pager로 열리고, `q`로 닫으면 목록으로 돌아옵니다. 스킬 이름을 지정하면 그 스킬의 diff를 바로 출력합니다. 터미널이 아니면 `--check`는 목록만, `update`는 모든 diff를 출력합니다. 그다음 checkbox(기본 전부 체크)에서 고른 스킬만 `skills.lock.json`을 갱신합니다. commit만 바뀌고 파일이 그대로인 스킬은 목록, diff, checkbox에 나오지 않고 lock만 함께 갱신됩니다. 스킬은 에이전트가 따르는 지시문이므로 반영 전에 diff를 읽는 것을 기본 흐름으로 둡니다. 받아 오기에 실패한 스킬은 lock을 그대로 둡니다. 이전 snapshot이 `.store`에 없으면 diff 대신 안내를 출력하므로, 새 PC에서는 `sync` 후 `update`를 실행합니다.
 
 `add --manual`로 추가하거나 `skills.json`에 `"manual": true`를 적은 스킬은 사용자만 호출할 수 있습니다. manual 스킬은 `.store/skills/<name>`을 만들 때 upstream 파일 위에 SKILL.md frontmatter의 `disable-model-invocation: true`와 `agents/openai.yaml`의 `policy.allow_implicit_invocation: false`를 자동으로 넣습니다(파일이 없으면 생성). 파일을 복사해 두지 않으므로 update 때 충돌이 나지 않습니다. manual을 끄려면 `skills.json`에서 `manual`을 지우고 `sync`합니다. custom 스킬이 overlay로 가진 파일에는 넣지 않으므로 그 파일에 직접 적습니다.
 

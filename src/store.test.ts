@@ -25,6 +25,7 @@ import {
   skillDir,
   snapshotDir,
   sync,
+  type FetchStep,
 } from "./store.js";
 
 process.env.DISABLE_TELEMETRY = "1";
@@ -155,6 +156,68 @@ test("checkUpdates reports a skill that disappears upstream as failed", async ()
     assert.equal(result.failed.length, 1);
     assert.deepEqual(result.pending, []);
     assert.deepEqual(readLock(root), { foo: { commit: v1 } });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("sync and checkUpdates report each source fetch before it starts", async () => {
+  const { base, upstream, root, url } = fixture();
+  const other = join(base, "other");
+  const otherUrl = `file://${other}`;
+  try {
+    mkdirSync(other);
+    git(other, "init", "-q", "-b", "main");
+    commitSkill(upstream, "v1");
+    commitSkill(other, "v1");
+    writeFileSync(
+      join(root, "skills.json"),
+      JSON.stringify({
+        skills: {
+          foo: { source: url, path: "skills/foo" },
+          bar: { source: otherUrl, path: "skills/foo" },
+          baz: { source: url, path: "skills/foo" },
+        },
+      })
+    );
+    const assertSteps = (steps: FetchStep[]) => {
+      assert.deepEqual(steps.map(({ done, total }) => [done, total]), [[0, 2], [1, 2], [2, 2]]);
+      assert.deepEqual(steps.map((step) => step.source).slice(1).sort(), [otherUrl, url].sort());
+    };
+
+    const synced: FetchStep[] = [];
+    assert.deepEqual((await sync(root, (step) => synced.push(step))).fetched, ["foo", "baz", "bar"]);
+    assertSteps(synced);
+
+    const resynced: FetchStep[] = [];
+    await sync(root, (step) => resynced.push(step));
+    assert.deepEqual(resynced, []);
+
+    const checked: FetchStep[] = [];
+    const check = await checkUpdates(root, undefined, (step) => checked.push(step));
+    assert.deepEqual(check.current, ["foo", "baz", "bar"]);
+    assertSteps(checked);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("an upstream commit outside the skill reports no changes and still moves the lock", async () => {
+  const { base, upstream, root, url } = fixture();
+  try {
+    commitSkill(upstream, "v1");
+    await add(root, url, { choose: () => ["foo"] });
+    writeFileSync(join(upstream, "README.md"), "unrelated\n");
+    git(upstream, "add", "-A");
+    git(upstream, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "readme");
+    const v2 = git(upstream, "rev-parse", "HEAD");
+
+    const check = await checkUpdates(root);
+    assert.deepEqual(check.pending.map(({ to, changes }) => ({ to, changes })), [
+      { to: v2, changes: [] },
+    ]);
+    applyUpdates(root, check.pending);
+    assert.deepEqual(readLock(root), { foo: { commit: v2 } });
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

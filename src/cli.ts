@@ -29,6 +29,7 @@ import {
   overlayDiffPairs,
   sync,
   removeSkill,
+  type FetchStep,
 } from "./store.js";
 import { spawnSync } from "node:child_process";
 import { join, relative } from "node:path";
@@ -186,8 +187,22 @@ async function cmdAddExternal(args: string[]): Promise<void> {
   for (const name of existing) console.log(`= ${name} already in skills.json`);
 }
 
+async function withProgress<T>(
+  run: (onFetch: (step: FetchStep) => void) => Promise<T>
+): Promise<T> {
+  const tty = process.stderr.isTTY;
+  try {
+    return await run(({ done, total, source }) => {
+      const line = `[${done}/${total}] Fetching sources...${source ? ` (fetched ${source})` : ""}`;
+      process.stderr.write(tty ? `\r\x1b[K${line}` : `${line}\n`);
+    });
+  } finally {
+    if (tty) process.stderr.write("\r\x1b[K");
+  }
+}
+
 async function cmdSync(): Promise<void> {
-  const { fetched, unchanged } = await sync(REPO_ROOT);
+  const { fetched, unchanged } = await withProgress((onFetch) => sync(REPO_ROOT, onFetch));
   for (const name of fetched) console.log(`✓ Fetched ${name}`);
   console.log(`${fetched.length} fetched, ${unchanged.length} up to date.`);
 }
@@ -216,48 +231,80 @@ async function cmdUpdate(args: string[]): Promise<void> {
   }
 
   const short = (commit?: string) => commit?.slice(0, 7) ?? "(none)";
-  await sync(REPO_ROOT);
-  const { pending, current, failed } = await checkUpdates(
-    REPO_ROOT,
-    positionals.length > 0 ? positionals : undefined
+  await withProgress((onFetch) => sync(REPO_ROOT, onFetch));
+  const { pending, current, failed } = await withProgress((onFetch) =>
+    checkUpdates(REPO_ROOT, positionals.length > 0 ? positionals : undefined, onFetch)
   );
 
-  for (const entry of pending) {
-    console.log(`\n━━ ${entry.name}  ${short(entry.from)} → ${short(entry.to)}`);
+  const unchanged = pending.filter((entry) => entry.fromDir && entry.changes?.length === 0);
+  const changed = pending.filter((entry) => !unchanged.includes(entry));
+
+  const label = (entry: (typeof changed)[number]) => {
+    const status = !entry.fromDir
+      ? "previous snapshot missing"
+      : `${entry.changes?.length} file${entry.changes?.length === 1 ? "" : "s"} changed`;
+    const merges = entry.merges?.length ? ` (custom: merges ${entry.merges.join(", ")})` : "";
+    return `${entry.name}  ${short(entry.from)} → ${short(entry.to)}  ${status}${merges}`;
+  };
+  const showDiff = (entry: (typeof changed)[number], pager: boolean) => {
+    console.log(`\n━━ ${label(entry)}`);
     if (!entry.fromDir) {
       console.log("(previous snapshot not in .store; run sync first to see the diff)");
-      continue;
+      return;
     }
-    if (entry.changes?.length === 0) {
-      console.log("(no file changes)");
-      continue;
-    }
-    gitDiff(relative(REPO_ROOT, entry.fromDir), relative(REPO_ROOT, entry.toDir));
-    if (entry.merges && entry.merges.length > 0) {
-      console.log(`(custom: applying merges upstream changes into ${entry.merges.join(", ")})`);
-    }
-  }
+    gitDiff(relative(REPO_ROOT, entry.fromDir), relative(REPO_ROOT, entry.toDir), pager);
+  };
+
+  for (const entry of changed) console.log(`  ${label(entry)}`);
   for (const entry of failed) console.error(`✗ ${entry.name}: ${entry.error}`);
   console.log(
-    `\n${pending.length} with updates, ${current.length} up to date, ${failed.length} failed.`
+    `\n${changed.length} with file changes, ${unchanged.length} with only a new commit, ` +
+      `${current.length} up to date, ${failed.length} failed.`
   );
 
+  const browse =
+    changed.length > 0 && !values.yes && positionals.length === 0 &&
+    process.stdin.isTTY && process.stdout.isTTY;
+  if (browse) {
+    let last: string | undefined;
+    while (true) {
+      last = await select({
+        message: "View a diff (q closes it)",
+        choices: [
+          ...changed.map((entry) => ({ name: label(entry), value: entry.name })),
+          { name: values.check ? "Done" : "Continue to apply", value: "" },
+        ],
+        default: last,
+        pageSize: 20,
+      });
+      if (!last) break;
+      showDiff(changed.find((entry) => entry.name === last)!, true);
+    }
+  } else if (values.check && positionals.length === 0) {
+    if (changed.length > 0) console.log("Diff: minung-skills update --check <name...>");
+  } else {
+    for (const entry of changed) showDiff(entry, false);
+  }
+
   if (pending.length > 0 && !values.check) {
-    const chosen = values.yes
-      ? pending.map((entry) => entry.name)
-      : await checkbox({
-          message: "Select updates to apply",
-          choices: pending.map((entry) => ({
-            name: `${entry.name}  ${short(entry.from)} → ${short(entry.to)}`,
-            value: entry.name,
-            checked: true,
-          })),
-        });
-    const selected = pending.filter((entry) => chosen.includes(entry.name));
-    const result = applyUpdates(REPO_ROOT, selected);
+    const chosen =
+      values.yes || changed.length === 0
+        ? changed.map((entry) => entry.name)
+        : await checkbox({
+            message: "Select updates to apply",
+            choices: changed.map((entry) => ({
+              name: label(entry),
+              value: entry.name,
+              checked: true,
+            })),
+          });
+    const selected = changed.filter((entry) => chosen.includes(entry.name));
+    const result = applyUpdates(REPO_ROOT, [...selected, ...unchanged]);
     for (const entry of selected.filter((e) => result.applied.includes(e.name))) {
       console.log(`✓ ${entry.name}  ${short(entry.from)} → ${short(entry.to)}`);
     }
+    const moved = unchanged.filter((e) => result.applied.includes(e.name)).length;
+    if (moved > 0) console.log(`✓ ${moved} with only a new commit: lock moved`);
     for (const { name, files } of result.conflicts) {
       console.error(
         `⚠ ${name}: merge conflicts in ${files
@@ -269,13 +316,14 @@ async function cmdUpdate(args: string[]): Promise<void> {
       console.log(`⚠ ${name}: upstream deleted ${files.join(", ")}; kept as custom files.`);
     }
     for (const { name, reason } of result.skipped) console.error(`✗ ${name}: ${reason}`);
-    if (selected.length === 0) console.log("No updates applied.");
+    if (selected.length === 0 && moved === 0) console.log("No updates applied.");
   }
   if (failed.length > 0) process.exit(1);
 }
 
-function gitDiff(from: string, to: string): void {
-  spawnSync("git", ["--no-pager", "diff", "--no-index", "--color=auto", from, to], {
+function gitDiff(from: string, to: string, pager = false): void {
+  const args = ["diff", "--no-index", "--color=auto", from, to];
+  spawnSync("git", pager ? args : ["--no-pager", ...args], {
     cwd: REPO_ROOT,
     stdio: "inherit",
   });

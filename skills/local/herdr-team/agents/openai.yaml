@@ -1,0 +1,5 @@
+interface:
+  display_name: "Herdr Team"
+  short_description: "Herdr에서 Claude, Codex, Antigravity에 작업을 위임하고 결과를 종합합니다"
+policy:
+  allow_implicit_invocation: false

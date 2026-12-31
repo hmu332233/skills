@@ -3,6 +3,7 @@ import { mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -385,9 +386,115 @@ test("CLI executes through a symlinked skill directory", async (context) => {
   context.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
 });
 
+const agyRoot = path.join(fixtures, "agy");
+
+function agyArgs(sessionId, agentState) {
+  const args = ["--provider", "agy", "--session-id", sessionId, "--root", agyRoot];
+  return agentState ? [...args, "--agent-state", agentState] : args;
+}
+
+test("agy latest-turn returns the settled final response and excludes private steps", () => {
+  const output = expectSuccess(agyArgs("agy-completed-0001", "done"));
+
+  assert.equal(output.status, "completed");
+  assert.equal(output.session_id, "agy-completed-0001");
+  assert.equal(output.user_text, "  Run it exactly.  ");
+  assert.equal(output.final_response, "agy first line  \n\nagy **second** line");
+  assert.deepEqual(output.warnings, []);
+  assert.doesNotMatch(JSON.stringify(output), /private reasoning|system secret|fixture metadata|TOKEN=/);
+});
+
+test("agy never promotes interim commentary while Herdr reports an unsettled state", () => {
+  for (const state of ["working", "blocked", "error"]) {
+    const output = expectSuccess(agyArgs("agy-working-0001", state));
+    assert.equal(output.status, "in_progress");
+    assert.equal(output.final_response, null);
+  }
+  const completed = expectSuccess(agyArgs("agy-completed-0001", "working"));
+  assert.equal(completed.final_response, null);
+  expectError("AGENT_STATE_REQUIRED", agyArgs("agy-working-0001"));
+  expectError("INVALID_AGENT_STATE", agyArgs("agy-working-0001", "finished"));
+});
+
+test("agy selects the newest turn, counts drift, and rejects the truncated transcript", async (context) => {
+  const output = expectSuccess(agyArgs("agy-reused-0001", "idle"));
+  assert.equal(output.user_text, "new request");
+  assert.equal(output.final_response, "newest response");
+  assert.deepEqual(output.warnings.map((warning) => warning.code), ["SCHEMA_DRIFT"]);
+
+  const conversation = expectSuccess([...agyArgs("agy-completed-0001"), "--mode", "conversation"]);
+  assert.deepEqual(
+    conversation.items.map((item) => item.kind),
+    ["user", "tool_call", "tool_result", "assistant", "assistant"],
+  );
+
+  const { copyFile, rm } = await import("node:fs/promises");
+  const logs = path.join(agyRoot, "agy-completed-0001", ".system_generated", "logs");
+  const truncated = path.join(logs, "transcript.jsonl");
+  await copyFile(path.join(logs, "transcript_full.jsonl"), truncated);
+  context.after(() => rm(truncated, { force: true }));
+  expectError("SESSION_METADATA_INVALID", ["--provider", "agy", "--session-path", truncated, "--agent-state", "done"]);
+  expectError("SESSION_NOT_FOUND", agyArgs("agy-missing-0001", "done"));
+});
+
+test("a Claude PID resolves through its session record, including before the first turn", async (context) => {
+  const { mkdir, cp, rm } = await import("node:fs/promises");
+  const home = await mkdtemp(path.join(testDirectory, ".session-reader-claude-home-"));
+  context.after(() => rm(home, { recursive: true, force: true }));
+  await mkdir(path.join(home, "sessions"));
+  await cp(path.join(fixtures, "claude", "ambiguous"), path.join(home, "projects"), { recursive: true });
+  const record = (pid, sessionId, cwd) =>
+    writeFile(path.join(home, "sessions", `${pid}.json`), JSON.stringify({ pid, sessionId, cwd }));
+  await record(4101, "claude-ambiguous-0001", "/workspace/ambiguous-b");
+  await record(4102, "claude-not-started-0001", "/workspace/ambiguous-b");
+  await record(4103, "claude-ambiguous-0001", "/workspace/ambiguous-b");
+  await writeFile(path.join(home, "sessions", "4103.json"), JSON.stringify({ pid: 9, sessionId: "x" }));
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: home };
+
+  const output = expectSuccess(["--provider", "claude", "--pid", "4101"], { env });
+  assert.equal(output.session_id, "claude-ambiguous-0001");
+  assert.match(output.source_path, /project-b/);
+  expectError("SESSION_NOT_STARTED", ["--provider", "claude", "--pid", "4102"], { env });
+  expectError("PID_SESSION_NOT_FOUND", ["--provider", "claude", "--pid", "4103"], { env });
+  expectError("PID_SESSION_NOT_FOUND", ["--provider", "claude", "--pid", "4199"], { env });
+});
+
+test("Codex and agy PIDs resolve through the files the process has open", async () => {
+  const { readSession } = await import(pathToFileURL(scriptPath).href);
+  const rollout = path.join(fixtures, "codex", "completed", "2026", "08", "09", "rollout-codex-completed-0001.jsonl");
+  const other = path.join(fixtures, "codex", "working", "2026", "08", "09", "rollout-codex-working-0001.jsonl");
+  const base = { mode: "latest-turn", roots: [], cwd: process.cwd(), pid: "4201" };
+  const withFiles = (provider, files, extra = {}) =>
+    readSession({ ...base, provider, ...extra }, { listOpenFiles: async () => files });
+
+  const codex = await withFiles("codex", ["/dev/null", "/home/.codex/logs_2.sqlite", rollout, rollout]);
+  assert.equal(codex.session_id, "codex-completed-0001");
+  await assert.rejects(withFiles("codex", ["/dev/null"]), { code: "SESSION_NOT_STARTED" });
+  await assert.rejects(withFiles("codex", [rollout, other]), { code: "AMBIGUOUS_SESSION" });
+
+  const agyHome = path.dirname(agyRoot);
+  const database = (id, suffix = "") => path.join(agyHome, "conversations", `${id}.db${suffix}`);
+  const first = "11111111-1111-4111-8111-111111111111";
+  const second = "22222222-2222-4222-8222-222222222222";
+  const settled = { agentState: "done" };
+  await assert.rejects(withFiles("agy", [path.join(agyHome, "conversation_summaries.db")], settled), {
+    code: "SESSION_NOT_STARTED",
+  });
+  await assert.rejects(withFiles("agy", [database(first), database(second, "-shm")], settled), {
+    code: "AMBIGUOUS_SESSION",
+  });
+  await assert.rejects(withFiles("agy", [database(first, "-shm"), database(first, "-wal")], settled), {
+    code: "SESSION_PATH_NOT_FOUND",
+  });
+});
+
 test("invalid CLI values fail with stable argument errors", () => {
   expectError("UNSUPPORTED_PROVIDER", ["--provider", "other", "--session-id", "session"]);
   expectError("INVALID_SESSION_REFERENCE", ["--provider", "codex", "--session-id", "a", "--session-path", "b"]);
+  expectError("INVALID_SESSION_REFERENCE", ["--provider", "codex", "--session-id", "a", "--pid", "1"]);
+  expectError("INVALID_SESSION_REFERENCE", ["--provider", "codex"]);
+  expectError("INVALID_ARGUMENT", ["--provider", "codex", "--pid", "abc"]);
+  expectError("INVALID_ARGUMENT", ["--provider", "codex", "--pid", "1", "--root", "x"]);
   expectError("INVALID_MODE", ["--provider", "codex", "--session-id", "a", "--mode", "summary"]);
 });
 

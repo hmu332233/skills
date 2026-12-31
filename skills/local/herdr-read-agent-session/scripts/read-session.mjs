@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 
+import { execFile } from "node:child_process";
 import { readFile, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const PROVIDERS = new Set(["codex", "claude"]);
+const PROVIDERS = new Set(["codex", "claude", "agy"]);
+const AGENT_STATES = new Set(["idle", "working", "done", "blocked", "error"]);
+const SETTLED_AGENT_STATES = new Set(["idle", "done"]);
+const AGY_TRANSCRIPT_SUFFIX = [".system_generated", "logs", "transcript_full.jsonl"];
+const AGY_IGNORED_STEPS = new Set(["SYSTEM_MESSAGE"]);
 const MODES = new Set(["latest-turn", "conversation", "raw"]);
 const FORMATS = new Set(["json", "text"]);
 const DEFAULT_MAX_ITEMS = 50;
@@ -122,6 +127,12 @@ export function parseArgs(argv) {
       case "--session-path":
         options.sessionPath = value;
         break;
+      case "--pid":
+        options.pid = String(parsePositiveInteger(value, flag));
+        break;
+      case "--agent-state":
+        options.agentState = value;
+        break;
       case "--mode":
         options.mode = value;
         break;
@@ -144,12 +155,18 @@ export function parseArgs(argv) {
 
   if (options.help) return options;
   if (!PROVIDERS.has(options.provider)) {
-    throw new SessionReaderError("UNSUPPORTED_PROVIDER", "--provider must be codex or claude");
+    throw new SessionReaderError("UNSUPPORTED_PROVIDER", "--provider must be codex, claude, or agy");
   }
-  if (Boolean(options.sessionId) === Boolean(options.sessionPath)) {
+  if ([options.sessionId, options.sessionPath, options.pid].filter(Boolean).length !== 1) {
     throw new SessionReaderError(
       "INVALID_SESSION_REFERENCE",
-      "provide exactly one of --session-id or --session-path",
+      "provide exactly one of --session-id, --session-path, or --pid",
+    );
+  }
+  if (options.agentState !== undefined && !AGENT_STATES.has(options.agentState)) {
+    throw new SessionReaderError(
+      "INVALID_AGENT_STATE",
+      "--agent-state must be idle, working, done, blocked, or error",
     );
   }
   if (options.sessionId && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/.test(options.sessionId)) {
@@ -161,8 +178,8 @@ export function parseArgs(argv) {
   if (!FORMATS.has(options.format)) {
     throw new SessionReaderError("INVALID_FORMAT", "--format must be json or text");
   }
-  if (options.roots.length > 0 && options.sessionPath) {
-    throw new SessionReaderError("INVALID_ARGUMENT", "--root cannot be used with --session-path");
+  if (options.roots.length > 0 && !options.sessionId) {
+    throw new SessionReaderError("INVALID_ARGUMENT", "--root can only be used with --session-id");
   }
   return options;
 }
@@ -172,8 +189,18 @@ function defaultRoots(provider, environment = process.env) {
     const codexHome = environment.CODEX_HOME || path.join(homedir(), ".codex");
     return [path.join(codexHome, "sessions")];
   }
-  const claudeHome = environment.CLAUDE_CONFIG_DIR || path.join(homedir(), ".claude");
-  return [path.join(claudeHome, "projects")];
+  if (provider === "agy") {
+    return [path.join(homedir(), ".gemini", "antigravity-cli", "brain")];
+  }
+  return [path.join(claudeHomeDirectory(environment), "projects")];
+}
+
+function claudeHomeDirectory(environment = process.env) {
+  return environment.CLAUDE_CONFIG_DIR || path.join(homedir(), ".claude");
+}
+
+function agyTranscriptPath(brainRoot, sessionId) {
+  return path.join(brainRoot, sessionId, ...AGY_TRANSCRIPT_SUFFIX);
 }
 
 async function loadJsonl(sourcePath) {
@@ -218,7 +245,23 @@ async function loadJsonl(sourcePath) {
   return { records, rawRecords, warnings };
 }
 
-function sessionIdentity(provider, records, expectedSessionId) {
+function sessionIdentity(provider, records, expectedSessionId, sourcePath) {
+  if (provider === "agy") {
+    // agy records carry no session ID; the brain/<id>/ directory is the only identity.
+    const parts = sourcePath.split(path.sep);
+    const sessionId = parts[parts.length - AGY_TRANSCRIPT_SUFFIX.length - 1];
+    const suffix = parts.slice(-AGY_TRANSCRIPT_SUFFIX.length);
+    if (!sessionId || suffix.join("/") !== AGY_TRANSCRIPT_SUFFIX.join("/")) {
+      throw new SessionReaderError(
+        "SESSION_METADATA_INVALID",
+        `agy transcript must be <session-id>/${AGY_TRANSCRIPT_SUFFIX.join("/")}`,
+      );
+    }
+    if (expectedSessionId && sessionId !== expectedSessionId) {
+      throw new SessionReaderError("SESSION_METADATA_MISMATCH", "agy session directory does not match");
+    }
+    return { sessionId, cwd: undefined };
+  }
   if (provider === "codex") {
     const ids = new Set(
       records
@@ -282,23 +325,111 @@ async function findFiles(root, matches) {
   return found;
 }
 
-async function resolveSession(options) {
+function listOpenFiles(pid) {
+  return new Promise((resolve, reject) => {
+    execFile("lsof", ["-p", pid, "-Fn"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+      // lsof exits non-zero for a missing PID and also for harmless per-file warnings.
+      if (error && !stdout) {
+        reject(
+          new SessionReaderError(
+            error.code === "ENOENT" ? "PID_LOOKUP_UNAVAILABLE" : "PID_NOT_FOUND",
+            error.code === "ENOENT" ? "lsof is not available" : `no readable process with PID ${pid}`,
+          ),
+        );
+        return;
+      }
+      resolve(
+        stdout
+          .split("\n")
+          .filter((line) => line.startsWith("n"))
+          .map((line) => line.slice(1)),
+      );
+    });
+  });
+}
+
+function exactlyOne(values, provider) {
+  const unique = [...new Set(values)];
+  if (unique.length === 0) {
+    throw new SessionReaderError(
+      "SESSION_NOT_STARTED",
+      `the ${provider} process has not opened a session yet`,
+    );
+  }
+  if (unique.length > 1) {
+    throw new SessionReaderError("AMBIGUOUS_SESSION", `the ${provider} process has several sessions open`);
+  }
+  return unique[0];
+}
+
+async function sessionReferenceFromPid(options, deps) {
+  if (options.provider === "claude") {
+    const pidFile = path.join(claudeHomeDirectory(deps.environment), "sessions", `${options.pid}.json`);
+    let record;
+    try {
+      record = JSON.parse(await readFile(pidFile, "utf8"));
+    } catch {
+      throw new SessionReaderError("PID_SESSION_NOT_FOUND", `no Claude session record for PID ${options.pid}`);
+    }
+    if (String(record?.pid) !== options.pid || typeof record?.sessionId !== "string") {
+      throw new SessionReaderError("PID_SESSION_NOT_FOUND", `invalid Claude session record for PID ${options.pid}`);
+    }
+    return {
+      sessionId: record.sessionId,
+      cwd: typeof record.cwd === "string" ? path.resolve(record.cwd) : options.cwd,
+    };
+  }
+
+  const openFiles = await deps.listOpenFiles(options.pid);
+  if (options.provider === "codex") {
+    return { sessionPath: exactlyOne(openFiles.filter((file) => /\/rollout-[^/]*\.jsonl$/.test(file)), "codex") };
+  }
+  const databases = openFiles
+    .map((file) => /^(.*)\/conversations\/([0-9a-f-]{36})\.db(?:-shm|-wal)?$/.exec(file))
+    .filter(Boolean);
+  const database = exactlyOne(databases.map((match) => `${match[1]}\n${match[2]}`), "agy");
+  const [agyHome, sessionId] = database.split("\n");
+  return { sessionPath: agyTranscriptPath(path.join(agyHome, "brain"), sessionId) };
+}
+
+async function resolveSession(options, deps) {
+  if (options.pid) {
+    const reference = await sessionReferenceFromPid(options, deps);
+    try {
+      return await resolveSession({ ...options, pid: undefined, ...reference }, deps);
+    } catch (error) {
+      if (error instanceof SessionReaderError && error.code === "SESSION_NOT_FOUND") {
+        throw new SessionReaderError(
+          "SESSION_NOT_STARTED",
+          `the ${options.provider} process has not written a transcript yet`,
+        );
+      }
+      throw error;
+    }
+  }
   if (options.sessionPath) {
     const sourcePath = path.resolve(options.sessionPath);
     const loaded = await loadJsonl(sourcePath);
-    const identity = sessionIdentity(options.provider, loaded.records);
+    const identity = sessionIdentity(options.provider, loaded.records, undefined, sourcePath);
     return { sourcePath, ...loaded, ...identity };
   }
 
-  const roots = (options.roots.length > 0 ? options.roots : defaultRoots(options.provider)).map((root) =>
-    path.resolve(root),
-  );
-  const matches =
-    options.provider === "codex"
-      ? (name) => name.endsWith(".jsonl") && name.includes(options.sessionId)
-      : (name) => name === `${options.sessionId}.jsonl`;
-  const nestedCandidates = await Promise.all(roots.map((root) => findFiles(root, matches)));
-  const candidatePaths = [...new Set(nestedCandidates.flat())].sort();
+  const roots = (
+    options.roots.length > 0 ? options.roots : defaultRoots(options.provider, deps.environment)
+  ).map((root) => path.resolve(root));
+  let candidatePaths;
+  if (options.provider === "agy") {
+    const paths = roots.map((root) => agyTranscriptPath(root, options.sessionId));
+    const present = await Promise.all(paths.map((file) => readFile(file).then(() => true, () => false)));
+    candidatePaths = paths.filter((_, index) => present[index]);
+  } else {
+    const matches =
+      options.provider === "codex"
+        ? (name) => name.endsWith(".jsonl") && name.includes(options.sessionId)
+        : (name) => name === `${options.sessionId}.jsonl`;
+    const nestedCandidates = await Promise.all(roots.map((root) => findFiles(root, matches)));
+    candidatePaths = [...new Set(nestedCandidates.flat())].sort();
+  }
   if (candidatePaths.length === 0) {
     throw new SessionReaderError("SESSION_NOT_FOUND", `no ${options.provider} transcript matched the session ID`);
   }
@@ -308,7 +439,7 @@ async function resolveSession(options) {
   for (const sourcePath of candidatePaths) {
     try {
       const loaded = await loadJsonl(sourcePath);
-      const identity = sessionIdentity(options.provider, loaded.records, options.sessionId);
+      const identity = sessionIdentity(options.provider, loaded.records, options.sessionId, sourcePath);
       valid.push({ sourcePath, ...loaded, ...identity });
     } catch (error) {
       rejected.push(error);
@@ -542,6 +673,56 @@ function parseClaude(records, initialWarnings) {
   return { provider: "claude", items, completedAt, abortedAt, warnings };
 }
 
+function agyUserText(content) {
+  const request = /^<USER_REQUEST>\n([\s\S]*?)\n<\/USER_REQUEST>/.exec(content);
+  return request ? request[1] : content;
+}
+
+// agy writes no turn-end record, so only the Herdr agent state can say a turn is over.
+function parseAgy(records, initialWarnings, agentState) {
+  const warnings = cloneWarnings(initialWarnings);
+  const items = [];
+  const settled = SETTLED_AGENT_STATES.has(agentState);
+
+  for (let recordIndex = 0; recordIndex < records.length; recordIndex += 1) {
+    const record = records[recordIndex];
+    const messageId = `agy-${recordIndex}`;
+    const content = typeof record?.content === "string" ? record.content : "";
+    if (record?.type === "USER_INPUT") {
+      items.push({ kind: "user", text: agyUserText(content), recordIndex, blockIndex: 0, messageId });
+    } else if (record?.type === "PLANNER_RESPONSE") {
+      const toolCalls = Array.isArray(record.tool_calls) ? record.tool_calls : [];
+      if (content) {
+        items.push({
+          kind: "assistant",
+          text: content,
+          recordIndex,
+          blockIndex: 0,
+          messageId,
+          finalHint: settled && toolCalls.length === 0 && recordIndex === records.length - 1,
+        });
+      }
+      toolCalls.forEach((call, callIndex) => {
+        items.push({
+          kind: "tool_call",
+          name: call?.name ?? null,
+          call_id: null,
+          input: call?.args ?? null,
+          recordIndex,
+          blockIndex: callIndex + 1,
+          messageId,
+        });
+      });
+    } else if (record?.type === "GENERIC") {
+      items.push({ kind: "tool_result", call_id: null, output: content, recordIndex, blockIndex: 0, messageId });
+    } else if (!AGY_IGNORED_STEPS.has(record?.type)) {
+      addWarning(warnings, "SCHEMA_DRIFT", "ignored an unknown agy step type");
+    }
+  }
+  const completedAt = settled && records.length > 0 ? [records.length - 1] : [];
+  return { provider: "agy", items, completedAt, abortedAt: [], warnings };
+}
+
 function latestTurn(parsed) {
   const userItems = parsed.items.filter((item) => item.kind === "user");
   if (userItems.length === 0) {
@@ -564,7 +745,7 @@ function latestTurn(parsed) {
   let finalMessageId;
   if (finalHintItems.length > 0) {
     finalMessageId = finalHintItems[finalHintItems.length - 1].messageId;
-  } else if (completedAfterBoundary && assistantItems.length > 0) {
+  } else if (parsed.provider !== "agy" && completedAfterBoundary && assistantItems.length > 0) {
     finalMessageId = assistantItems[assistantItems.length - 1].messageId;
   }
   const finalBlocks = finalMessageId
@@ -647,12 +828,17 @@ function recentRawRecords(rawRecords, maxItems, warnings) {
   };
 }
 
-export async function readSession(options) {
-  const resolved = await resolveSession(options);
-  const parsed =
-    options.provider === "codex"
-      ? parseCodex(resolved.records, resolved.warnings)
-      : parseClaude(resolved.records, resolved.warnings);
+export async function readSession(options, overrides = {}) {
+  const deps = { listOpenFiles, environment: process.env, ...overrides };
+  if (options.provider === "agy" && options.mode === "latest-turn" && !options.agentState) {
+    throw new SessionReaderError(
+      "AGENT_STATE_REQUIRED",
+      "agy transcripts have no turn-end record; pass --agent-state from Herdr",
+    );
+  }
+  const resolved = await resolveSession(options, deps);
+  const parsers = { codex: parseCodex, claude: parseClaude, agy: parseAgy };
+  const parsed = parsers[options.provider](resolved.records, resolved.warnings, options.agentState);
   const turn = latestTurn(parsed);
   const base = {
     provider: options.provider,
@@ -700,9 +886,11 @@ function renderText(result) {
 
 function helpText() {
   return `Usage:
-  node scripts/read-session.mjs --provider <codex|claude> (--session-id <id> | --session-path <path>) [options]
+  node scripts/read-session.mjs --provider <codex|claude|agy> (--pid <pid> | --session-id <id> | --session-path <path>) [options]
 
 Options:
+  --pid <pid>                            Find the session a running agent process has open
+  --agent-state <state>                  Herdr state (idle|working|done|blocked|error); required for agy latest-turn
   --mode <latest-turn|conversation|raw>  Default: latest-turn
   --format <json|text>                   Default: json
   --max-items <n>                        Recent item limit; default: ${DEFAULT_MAX_ITEMS}

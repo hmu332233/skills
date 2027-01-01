@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { migrate } from "./migrate.js";
 import { checkbox, confirm, select, Separator } from "@inquirer/prompts";
 import { parseArgs } from "node:util";
 import {
@@ -24,6 +25,8 @@ import {
 import {
   add,
   applyUpdates,
+  verify,
+  originalName,
   checkUpdates,
   customize,
   overlayDiffPairs,
@@ -32,13 +35,15 @@ import {
   type FetchStep,
 } from "./store.js";
 import { spawnSync } from "node:child_process";
-import { join, relative } from "node:path";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { readlinkSync, unlinkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 const USAGE = `
 Usage: minung-skills <command> [options]
 
 Commands:
+  migrate [old-prefix]              Migrate managed home and current project links after sync
+  verify                            Verify all generated skill views
   (no command)                      Choose a command interactively
   add <source> [--skill <name>...] [--ref <ref>] [--manual]
                                       Add external skills (owner/repo or git URL) to skills.json.
@@ -106,6 +111,15 @@ async function main(): Promise<void> {
       break;
     case "add":
       await cmdAddExternal(rest);
+      break;
+    case "migrate": {
+      const dirs = (["agents", "claude"] as const).flatMap(t => [rootTargetDir(t), projectTargetDir(process.cwd(), t)]);
+      const moved = migrate(REPO_ROOT, dirs, args[1]);
+      console.log(`Migrated ${moved.length} links`);
+      break;
+    }
+    case "verify":
+      console.log(`Verified ${verify(REPO_ROOT)} prefixed skills`);
       break;
     case "sync":
       await cmdSync();
@@ -233,7 +247,7 @@ async function cmdUpdate(args: string[]): Promise<void> {
   const short = (commit?: string) => commit?.slice(0, 7) ?? "(none)";
   await withProgress((onFetch) => sync(REPO_ROOT, onFetch));
   const { pending, current, failed } = await withProgress((onFetch) =>
-    checkUpdates(REPO_ROOT, positionals.length > 0 ? positionals : undefined, onFetch)
+    checkUpdates(REPO_ROOT, positionals.length > 0 ? positionals.map(n => originalName(REPO_ROOT, n)) : undefined, onFetch)
   );
 
   const unchanged = pending.filter((entry) => entry.fromDir && entry.changes?.length === 0);
@@ -337,13 +351,13 @@ async function cmdCustomize(args: string[]): Promise<void> {
   }
   const { copied, created, existing } = customize(
     REPO_ROOT,
-    name,
+    originalName(REPO_ROOT, name),
     files.length > 0 ? files : ["SKILL.md"]
   );
   for (const file of copied) console.log(`✓ Copied ${file} from upstream`);
   for (const file of created) console.log(`✓ Created ${file} (not in upstream)`);
   for (const file of existing) console.log(`= ${file} already customized`);
-  console.log(`Edit skills/custom/${name}/. Edits apply immediately; run sync after adding or removing files.`);
+  console.log(`Edit skills/custom/${originalName(REPO_ROOT, name)}/. Run sync to refresh generated views.`);
 }
 
 async function cmdDiff(args: string[]): Promise<void> {
@@ -351,7 +365,7 @@ async function cmdDiff(args: string[]): Promise<void> {
     console.error("Usage: minung-skills diff <name>");
     process.exit(1);
   }
-  for (const [from, to] of overlayDiffPairs(REPO_ROOT, args[0])) gitDiff(from, to);
+  for (const [from, to] of overlayDiffPairs(REPO_ROOT, originalName(REPO_ROOT, args[0]))) gitDiff(from, to);
 }
 
 async function cmdRemoveSkill(args: string[]): Promise<void> {
@@ -385,6 +399,7 @@ async function cmdRemoveSkill(args: string[]): Promise<void> {
   const links = (["root", "project"] as const)
     .flatMap((scope) => (["agents", "claude"] as const).map((target) => ({ scope, target })))
     .map((destination) => ({ destination, dir: targetDir(destination) }))
+    .filter(({ dir }, index, all) => all.findIndex(item => item.dir === dir) === index)
     .filter(({ dir }) => inspectRegisteredSkill(dir, skill.name).status === "registered");
   const what =
     skill.category === "local"
@@ -401,9 +416,12 @@ async function cmdRemoveSkill(args: string[]): Promise<void> {
     return;
   }
 
-  for (const { dir } of links) removeRegisteredSkillLinks(dir, [skill.name]);
+  if (skill.category !== "local") removeSkill(REPO_ROOT, originalName(REPO_ROOT, skill.name));
+  for (const { dir } of links) {
+    const path = join(dir, skill.name);
+    if (resolve(dir, readlinkSync(path)) === skill.path) unlinkSync(path);
+  }
   if (skill.category === "local") rmSync(skill.path, { recursive: true });
-  else removeSkill(REPO_ROOT, skill.name);
   console.log(`✓ Removed ${skill.name} (${links.length} link(s))`);
 }
 

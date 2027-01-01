@@ -1,4 +1,5 @@
 {
+  "sources": { "backnotprop/pstack": { "prefix": "pstack-" } },
   "skills": {
     "agent-browser": {
       "source": "vercel-labs/agent-browser",

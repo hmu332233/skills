@@ -1,3 +1,4 @@
+import { registration, views } from "./views.js";
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -26,7 +27,7 @@ export type ExternalSkill = {
   manual?: boolean;
 };
 
-export type Manifest = { skills: Record<string, ExternalSkill> };
+export type Manifest = { sources?: Record<string, { prefix: string }>; skills: Record<string, ExternalSkill> };
 export type Lock = Record<string, { commit: string }>;
 
 export const manifestPath = (root: string) => join(root, "skills.json");
@@ -64,7 +65,7 @@ export const readManifest = (root: string) =>
 export const readLock = (root: string) => readJson<Lock>(lockPath(root), {});
 
 export function writeManifest(root: string, manifest: Manifest): void {
-  writeJson(manifestPath(root), { skills: sortKeys(manifest.skills) });
+  writeJson(manifestPath(root), { ...manifest, skills: sortKeys(manifest.skills) });
 }
 
 export function writeLock(root: string, lock: Lock): void {
@@ -245,8 +246,7 @@ export async function sync(
   for (const name of Object.keys(lock)) {
     if (!(name in skills)) delete lock[name];
   }
-  writeLock(root, lock);
-  materialize(root);
+  materialize(root, lock, readManifest(root), "lock");
   return result;
 }
 
@@ -296,38 +296,69 @@ function applyManual(dir: string, name: string): void {
  * snapshot with each overlay file replaced by a symlink into
  * `skills/custom/<name>` (so overlay edits are live), then `applyManual`.
  */
-export function materialize(root: string): void {
-  const { skills } = readManifest(root);
-  const lock = readLock(root);
-  const dir = join(storeDir(root), "skills");
-  mkdirSync(dir, { recursive: true });
+export function materialize(
+  root: string,
+  lock = readLock(root),
+  manifest = readManifest(root),
+  persist?: "both" | "lock"
+): void {
+  const staging = tempDir(root, "catalog");
+  const { skills } = manifest;
+  const dir = join(staging, "skills");
+  mkdirSync(dir);
+  mkdirSync(join(staging, "views"));
+  try {
+    for (const [name, skill] of Object.entries(skills)) {
+      const commit = lock[name]?.commit;
+      const snapshot = commit && snapshotDir(root, name, skill, commit);
+      if (!snapshot || !existsSync(snapshot)) continue;
 
-  for (const entry of readdirSync(dir)) {
-    if (!(entry in skills)) rmSync(join(dir, entry), { recursive: true, force: true });
-  }
-
-  for (const [name, skill] of Object.entries(skills)) {
-    const commit = lock[name]?.commit;
-    const snapshot = commit && snapshotDir(root, name, skill, commit);
-    if (!snapshot || !existsSync(snapshot)) continue;
-
-    const staging = tempDir(root, `build-${name}`);
-    const built = join(staging, name);
-    if (isCustom(root, name) || skill.manual) {
-      cpSync(snapshot, built, { recursive: true });
-      for (const file of isCustom(root, name) ? listFiles(overlayDir(root, name)) : []) {
-        rmSync(join(built, file), { force: true });
-        mkdirSync(dirname(join(built, file)), { recursive: true });
-        symlinkSync(join(overlayDir(root, name), file), join(built, file));
+      const built = join(dir, name);
+      if (isCustom(root, name) || skill.manual) {
+        cpSync(snapshot, built, { recursive: true });
+        for (const file of isCustom(root, name) ? listFiles(overlayDir(root, name)) : []) {
+          rmSync(join(built, file), { force: true });
+          mkdirSync(dirname(join(built, file)), { recursive: true });
+          symlinkSync(join(overlayDir(root, name), file), join(built, file));
+        }
+        if (skill.manual) applyManual(built, name);
+      } else {
+        symlinkSync(snapshot, built, "dir");
       }
-      if (skill.manual) applyManual(built, name);
-    } else {
-      symlinkSync(snapshot, built, "dir");
     }
-    rmSync(skillDir(root, name), { recursive: true, force: true });
-    renameSync(built, skillDir(root, name));
+    views(root, staging, manifest, true);
+    const parts = ["skills", "views"];
+    if (persist === "both") {
+      writeManifest(staging, manifest);
+      parts.push("skills.json");
+    }
+    if (persist) {
+      writeLock(staging, lock);
+      parts.push("skills.lock.json");
+    }
+    const undo: (() => void)[] = [];
+    try {
+      for (const part of parts) {
+        const live = join(part.endsWith(".json") ? root : storeDir(root), part);
+        const backup = join(staging, "old-" + part);
+        if (existsSync(live)) {
+          renameSync(live, backup);
+          undo.push(() => renameSync(backup, live));
+        }
+        renameSync(join(staging, part), live);
+        undo.push(() => renameSync(live, join(staging, part)));
+      }
+    } catch (error) {
+      for (const restore of undo.reverse()) restore();
+      throw error;
+    }
+  } finally {
     rmSync(staging, { recursive: true, force: true });
   }
+}
+
+export function verify(root: string) {
+  return views(root, storeDir(root), readManifest(root));
 }
 
 function listFiles(dir: string): string[] {
@@ -465,51 +496,58 @@ export type ApplyResult = {
  */
 export function applyUpdates(root: string, updates: PendingUpdate[]): ApplyResult {
   const lock = readLock(root);
-  const result: ApplyResult = { applied: [], conflicts: [], orphaned: [], skipped: [] };
+  const backups = new Map<string, Buffer>();
+  try {
+    const result: ApplyResult = { applied: [], conflicts: [], orphaned: [], skipped: [] };
 
-  for (const update of updates) {
-    if (isCustom(root, update.name)) {
-      if (!update.fromDir) {
-        result.skipped.push({
-          name: update.name,
-          reason: "previous snapshot not in .store to merge from; run sync first",
-        });
-        continue;
-      }
-      const conflicted: string[] = [];
-      const orphaned: string[] = [];
-      for (const file of overlayFilesChanged(root, update.name, update.fromDir, update.toDir)) {
-        const theirs = join(update.toDir, file);
-        if (!existsSync(theirs)) {
-          orphaned.push(file);
+    for (const update of updates) {
+      if (isCustom(root, update.name)) {
+        if (!update.fromDir) {
+          result.skipped.push({
+            name: update.name,
+            reason: "previous snapshot not in .store to merge from; run sync first",
+          });
           continue;
         }
-        const base = join(update.fromDir, file);
-        const empty = join(tempDir(root, "empty"), "empty");
-        if (!existsSync(base)) writeFileSync(empty, "");
-        const merge = spawnSync("git", [
-          "merge-file",
-          "-L", "custom", "-L", `base ${update.from?.slice(0, 7)}`, "-L", `upstream ${update.to.slice(0, 7)}`,
-          join(overlayDir(root, update.name), file),
-          existsSync(base) ? base : empty,
-          theirs,
-        ]);
-        rmSync(dirname(empty), { recursive: true, force: true });
-        if (merge.error || merge.status === null || merge.status > 127) {
-          throw new Error(`${update.name}/${file}: git merge-file failed: ${merge.stderr}`);
+        const conflicted: string[] = [];
+        const orphaned: string[] = [];
+        for (const file of overlayFilesChanged(root, update.name, update.fromDir, update.toDir)) {
+          const theirs = join(update.toDir, file);
+          if (!existsSync(theirs)) {
+            orphaned.push(file);
+            continue;
+          }
+          const base = join(update.fromDir, file);
+          const empty = join(tempDir(root, "empty"), "empty");
+          if (!existsSync(base)) writeFileSync(empty, "");
+          const overlay = join(overlayDir(root, update.name), file);
+          backups.set(overlay,readFileSync(overlay));
+          const merge = spawnSync("git", [
+            "merge-file",
+            "-L", "custom", "-L", `base ${update.from?.slice(0, 7)}`, "-L", `upstream ${update.to.slice(0, 7)}`,
+            join(overlayDir(root, update.name), file),
+            existsSync(base) ? base : empty,
+            theirs,
+          ]);
+          rmSync(dirname(empty), { recursive: true, force: true });
+          if (merge.error || merge.status === null || merge.status > 127) {
+            throw new Error(`${update.name}/${file}: git merge-file failed: ${merge.stderr}`);
+          }
+          if (merge.status > 0) conflicted.push(file);
         }
-        if (merge.status > 0) conflicted.push(file);
+        if (conflicted.length > 0) result.conflicts.push({ name: update.name, files: conflicted });
+        if (orphaned.length > 0) result.orphaned.push({ name: update.name, files: orphaned });
       }
-      if (conflicted.length > 0) result.conflicts.push({ name: update.name, files: conflicted });
-      if (orphaned.length > 0) result.orphaned.push({ name: update.name, files: orphaned });
+      lock[update.name] = { commit: update.to };
+      result.applied.push(update.name);
     }
-    lock[update.name] = { commit: update.to };
-    result.applied.push(update.name);
-  }
 
-  writeLock(root, lock);
-  materialize(root);
-  return result;
+    materialize(root, lock, readManifest(root), "lock");
+    return result;
+  } catch (error) {
+    for (const [file, data] of backups) writeFileSync(file, data);
+    throw error;
+  }
 }
 
 /** Drop an external or custom skill: manifest, lock, overlay and stable path. */
@@ -519,10 +557,8 @@ export function removeSkill(root: string, name: string): void {
   delete manifest.skills[name];
   const lock = readLock(root);
   delete lock[name];
-  writeManifest(root, manifest);
-  writeLock(root, lock);
+  materialize(root, lock, manifest, "both");
   rmSync(overlayDir(root, name), { recursive: true, force: true });
-  materialize(root);
 }
 
 /**
@@ -632,17 +668,20 @@ export async function add(
     }
   });
 
-  writeManifest(root, manifest);
-  writeLock(root, lock);
-  materialize(root);
+  materialize(root, lock, manifest, "both");
   return { added, existing };
 }
 
 /** Every manifest skill that has been materialized, at its stable path. */
-export function syncedSkills(
-  root: string
-): { name: string; path: string; custom: boolean }[] {
-  return Object.keys(readManifest(root).skills)
-    .map((name) => ({ name, path: skillDir(root, name), custom: isCustom(root, name) }))
-    .filter(({ path }) => existsSync(path));
+export function syncedSkills(root: string) {
+  const manifest = readManifest(root);
+  return Object.keys(manifest.skills).map(original => {
+    const { name, path } = registration(manifest, original);
+    return { name, path: join(storeDir(root), path), custom: isCustom(root, original) };
+  }).filter(({ path }) => existsSync(path));
+}
+
+export function originalName(root: string, name: string) {
+  const manifest = readManifest(root);
+  return Object.keys(manifest.skills).find(n => registration(manifest, n).name === name) ?? name;
 }

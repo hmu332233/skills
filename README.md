@@ -208,3 +208,21 @@ minung-skills unlink --claude
 - symlink는 이 저장소의 절대 경로를 가리킵니다. 저장소 위치를 옮기거나 source skill 경로를 바꾸면 기존 링크가 `broken`이 될 수 있습니다.
 - 같은 이름의 대상 항목이 이미 있으면 덮어쓰지 않습니다.
 - Windows 환경은 지원 대상으로 보지 않습니다.
+
+## 출처별 접두사
+
+`skills.json`의 `sources`에 출처별로 접두사를 지정합니다. 예를 들어
+`"sources": { "backnotprop/pstack": { "prefix": "pstack-" } }`을 설정하면
+`swarm`은 `pstack-swarm`으로 등록됩니다. 원본 키, lock, overlay 경로는 그대로입니다.
+
+```sh
+minung-skills sync       # 원본과 등록용 사본 생성 및 검증
+minung-skills verify     # 현재 등록용 사본 재검증
+minung-skills migrate    # 기존에 등록한 링크만 새 이름으로 이관
+```
+
+- `migrate`는 홈과 현재 프로젝트의 `.agents/skills`, `.claude/skills`에서 이 저장소의 기존 경로와 이름이 일치하는 링크만 처리합니다. 다른 프로젝트는 해당 디렉터리에서 실행하세요. 대상 이름이 이미 다른 파일을 가리키면 이관 전에 중단합니다.
+- 접두사를 바꾸거나 제거하면 `sync` 직후 `minung-skills migrate pstack-`처럼 이전 접두사를 지정합니다. 이관 전까지 예전 링크가 끊길 수 있습니다. 이때 `clean`을 먼저 실행하면 이관할 링크가 사라집니다.
+- `link`, `unlink`, `remove`는 등록 이름을 사용합니다. `update`, `customize`, `diff`는 원본 이름도 받습니다. 접두사가 있는 커스텀 스킬은 편집 후 `sync`해야 사본에 반영됩니다.
+- `.store/views/<source>/<name>`은 자동 생성됩니다. Markdown의 스킬 이름, 명령, 상대 링크, 일부 pstack 표현을 변환합니다. 호출 정책과 부속 파일을 보존하며 검증 실패 시 새 사본을 게시하지 않습니다.
+- `verify`는 로컬 원본과 사본의 파일 구성, 권한, 내용, 메타데이터 및 인식한 참조를 비교합니다. 자연어의 의미, 원격 저장소에만 있는 문서, 에이전트의 실제 호출 동작은 검증 범위 밖입니다.
